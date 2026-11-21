@@ -430,7 +430,7 @@ def enviar_mensagem_whatsapp(req: EnviarMensagemWhatsAppRequest):
     if not telefone_limpo:
         raise HTTPException(status_code=400, detail="Número de telefone inválido.")
 
-    url = f"https://graph.facebook.com/v19.0/{phone_number_id}/messages"
+    url = f"https://graph.facebook.com/v21.0/{phone_number_id}/messages"
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
@@ -480,7 +480,7 @@ def enviar_template_whatsapp(req: EnviarTemplateWhatsAppRequest):
     if not telefone_limpo:
         raise HTTPException(status_code=400, detail="Número de telefone inválido.")
 
-    url = f"https://graph.facebook.com/v19.0/{phone_number_id}/messages"
+    url = f"https://graph.facebook.com/v21.0/{phone_number_id}/messages"
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
@@ -536,7 +536,7 @@ def criar_template_whatsapp(req: CriarTemplateWhatsAppRequest):
     if not req.corpo.strip():
         raise HTTPException(status_code=400, detail="O texto do modelo não pode ficar vazio.")
 
-    url = f"https://graph.facebook.com/v19.0/{waba_id}/message_templates"
+    url = f"https://graph.facebook.com/v21.0/{waba_id}/message_templates"
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
@@ -567,6 +567,77 @@ def criar_template_whatsapp(req: CriarTemplateWhatsAppRequest):
             "status_meta": resposta_meta.get("status", "PENDING"),
             "categoria_meta": resposta_meta.get("category", req.categoria),
             "resposta_meta": resposta_meta,
+        }
+    except HTTPException:
+        raise
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=500, detail=f"Falha de conexão com a Graph API da Meta: {str(e)}")
+
+
+@app.get("/api/whatsapp/templates")
+def listar_templates_whatsapp(
+    apenas_aprovados: bool = Query(False),
+    status: Optional[str] = Query(None),
+):
+    """Lista os modelos (templates) da WABA via Graph API da Meta."""
+    cfg = _carregar_config_meta()
+    token = cfg.get("access_token", "")
+    waba_id = cfg.get("waba_id", "")
+
+    if not token or not waba_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Configure o WABA ID e o Access Token na aba Ajustes (ou no Railway) antes de listar modelos.",
+        )
+
+    url = f"https://graph.facebook.com/v21.0/{waba_id}/message_templates"
+    headers = {
+        "Authorization": f"Bearer {token}",
+    }
+    params = {
+        "limit": 100,
+    }
+
+    try:
+        response = requests.get(url, headers=headers, params=params, timeout=15)
+        resposta_meta = response.json()
+
+        if response.status_code not in (200, 201):
+            erro_msg = resposta_meta.get("error", {}).get("message", "Erro desconhecido ao buscar templates na Meta")
+            raise HTTPException(status_code=400, detail=f"Erro Meta Templates: {erro_msg}")
+
+        templates_brutos = resposta_meta.get("data") or []
+        templates_formatados = []
+
+        for item in templates_brutos:
+            status_item = str(item.get("status") or "").upper()
+            if apenas_aprovados and status_item != "APPROVED":
+                continue
+            if status and status_item != status.strip().upper():
+                continue
+
+            corpo_texto = ""
+            for comp in item.get("components") or []:
+                if str(comp.get("type") or "").upper() == "BODY":
+                    corpo_texto = comp.get("text") or ""
+                    break
+
+            templates_formatados.append({
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "language": item.get("language"),
+                "category": item.get("category"),
+                "status": status_item,
+                "corpo": corpo_texto,
+            })
+
+        aprovados = [t for t in templates_formatados if t.get("status") == "APPROVED"]
+
+        return {
+            "sucesso": True,
+            "total": len(templates_formatados),
+            "templates": templates_formatados,
+            "aprovados": aprovados,
         }
     except HTTPException:
         raise

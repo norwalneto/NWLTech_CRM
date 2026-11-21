@@ -8,23 +8,28 @@ let WA_CONVERSAS = JSON.parse(localStorage.getItem("nwl_wa_conversas") || "[]");
 let WA_FILTRO_ATUAL = "TODOS";
 let WA_CONVERSA_ATIVA_ID = null;
 
-const WA_TEMPLATES_INFO = {
+const WA_TEMPLATES_PADRAO = {
     hello_world: {
         label: "hello_world",
         lang: "en_US",
+        status: "APPROVED",
         preview: "Hello World — Welcome and congratulations! This message demonstrates template delivery."
     },
     apresentacao_nwl: {
         label: "apresentacao_nwl",
         lang: "pt_BR",
+        status: "APPROVED",
         preview: "Olá! Aqui é da NWL Tech. Ajudamos empresas a crescer com sites, sistemas, redes e segurança."
     },
     proposta_site: {
         label: "proposta_site",
         lang: "pt_BR",
+        status: "APPROVED",
         preview: "Olá! Notamos que sua empresa pode ganhar mais clientes com presença digital profissional. Posso te mostrar?"
     }
 };
+
+let WA_TEMPLATES_INFO = { ...WA_TEMPLATES_PADRAO };
 
 function aplicarUrlNoInput() {
     const inputUrl = document.getElementById("config-backend-url");
@@ -76,6 +81,65 @@ function salvarConversasLocalmente() {
     localStorage.setItem("nwl_wa_conversas", JSON.stringify(WA_CONVERSAS));
 }
 
+function popularSelectsTemplates() {
+    const selectIds = ["wa-chat-template-select", "envio-template-nome"];
+    const entradas = Object.entries(WA_TEMPLATES_INFO);
+
+    selectIds.forEach(selectId => {
+        const sel = document.getElementById(selectId);
+        if (!sel) return;
+
+        const valorAnterior = sel.value;
+        sel.innerHTML = "";
+
+        entradas.forEach(([nome, info]) => {
+            const option = document.createElement("option");
+            option.value = nome;
+            const statusTag = info.status && info.status !== "APPROVED" ? ` [${info.status}]` : "";
+            option.text = `${info.label || nome} (${info.lang || "pt_BR"})${statusTag}`;
+            sel.appendChild(option);
+        });
+
+        if (valorAnterior && WA_TEMPLATES_INFO[valorAnterior]) {
+            sel.value = valorAnterior;
+        } else if (WA_TEMPLATES_INFO.hello_world) {
+            sel.value = "hello_world";
+        }
+    });
+
+    atualizarPreviewTemplateChat();
+}
+
+function carregarTemplatesMeta(apenasAprovados = false) {
+    const query = apenasAprovados ? "?apenas_aprovados=true" : "";
+    fetch(`${API_URL}/api/whatsapp/templates${query}`)
+        .then(async res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        })
+        .then(data => {
+            const lista = Array.isArray(data.templates) ? data.templates : [];
+            const atualizado = { ...WA_TEMPLATES_PADRAO };
+
+            lista.forEach(tpl => {
+                const nome = String(tpl.name || "").trim();
+                if (!nome) return;
+                atualizado[nome] = {
+                    label: nome,
+                    lang: tpl.language || "pt_BR",
+                    status: tpl.status || "APPROVED",
+                    preview: tpl.corpo || `Modelo: ${nome} (${tpl.language || "pt_BR"})`
+                };
+            });
+
+            WA_TEMPLATES_INFO = atualizado;
+            popularSelectsTemplates();
+        })
+        .catch(() => {
+            popularSelectsTemplates();
+        });
+}
+
 // Testar conexão ao iniciar
 function verificarConexao() {
     aplicarUrlNoInput();
@@ -100,6 +164,7 @@ function verificarConexao() {
                 }
                 carregarLeads();
                 carregarConversasWhatsApp();
+                carregarTemplatesMeta();
             } else {
                 throw new Error("Status inesperado");
             }
@@ -107,6 +172,7 @@ function verificarConexao() {
         .catch(() => {
             dot.className = "dot offline";
             text.innerText = "Offline / Erro";
+            popularSelectsTemplates();
             renderizarConversasWhatsApp();
             atualizarPreviewTemplateChat();
             alternarTipoEnvio();
@@ -166,6 +232,7 @@ function salvarConfiguracoesMeta() {
     })
     .then(() => {
         alert("Configurações da Meta salvas com sucesso!");
+        carregarTemplatesMeta();
     })
     .catch(() => {
         alert("Configurações salvas localmente no navegador!");
@@ -186,6 +253,7 @@ function mudarAba(abaId, elemento) {
     } else if (abaId === "chat") {
         popularSelectClientesEnvio();
         carregarConversasWhatsApp();
+        carregarTemplatesMeta();
     } else if (abaId === "config") {
         aplicarUrlNoInput();
     }
@@ -592,6 +660,7 @@ function mudarSubAbaWhatsApp(subAba, botaoEl) {
         viewEnvios?.classList.remove("hidden");
         viewEnvios?.classList.add("active");
         popularSelectClientesEnvio();
+        carregarTemplatesMeta();
         alternarTipoEnvio();
     } else {
         viewEnvios?.classList.remove("active");
@@ -745,6 +814,7 @@ function abrirConversaWhatsApp(conversaId) {
         }
     }
 
+    carregarTemplatesMeta();
     atualizarPreviewTemplateChat();
     renderizarMensagensConversaAtiva();
 }
@@ -799,6 +869,7 @@ function alternarGavetaTemplates() {
     const drawer = document.getElementById("wa-templates-drawer");
     if (!drawer) return;
     drawer.classList.toggle("hidden");
+    carregarTemplatesMeta();
     atualizarPreviewTemplateChat();
 }
 
@@ -971,6 +1042,7 @@ function alternarTipoEnvio() {
     if (tipo === "TEMPLATE") {
         boxTemplate?.classList.remove("hidden");
         boxTexto?.classList.add("hidden");
+        carregarTemplatesMeta();
     } else {
         boxTemplate?.classList.add("hidden");
         boxTexto?.classList.remove("hidden");
@@ -1106,20 +1178,12 @@ function criarModeloMeta() {
         WA_TEMPLATES_INFO[nome] = {
             label: nome,
             lang: idioma,
+            status: statusMeta,
             preview: corpo
         };
 
-        ["wa-chat-template-select", "envio-template-nome"].forEach(selectId => {
-            const sel = document.getElementById(selectId);
-            if (sel && !Array.from(sel.options).some(opt => opt.value === nome)) {
-                const option = document.createElement("option");
-                option.value = nome;
-                option.text = `${nome} (${idioma})`;
-                sel.appendChild(option);
-            }
-        });
-
-        atualizarPreviewTemplateChat();
+        popularSelectsTemplates();
+        carregarTemplatesMeta();
 
         if (nomeInput) nomeInput.value = "";
         if (corpoInput) corpoInput.value = "";

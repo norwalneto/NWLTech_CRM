@@ -3,8 +3,7 @@
 }
 
 .crm-inbox,
-.crm-ai,
-.inbox-contact-dialog {
+.crm-ai {
     --inbox-surface: #151d30;
     --inbox-panel: #11192a;
     --inbox-border: #2a3550;
@@ -126,8 +125,7 @@ body:has(.crm-inbox.active) .bottom-nav {
 }
 
 .crm-inbox button:focus-visible,
-.crm-ai button:focus-visible,
-.inbox-contact-dialog button:focus-visible {
+.crm-ai button:focus-visible {
     outline: 2px solid var(--inbox-accent);
     outline-offset: 2px;
 }
@@ -549,39 +547,6 @@ body:has(.crm-inbox.active) .bottom-nav {
 
 .inbox-destination .inbox-secondary {
     flex-shrink: 0;
-}
-
-.inbox-contact-dialog {
-    width: min(510px, calc(100% - 28px));
-    max-height: min(76dvh, 670px);
-    margin: auto;
-    padding: 0;
-    color: var(--text-main);
-    background: var(--inbox-surface);
-    border: 1px solid var(--inbox-border);
-    border-radius: 15px;
-    box-shadow: 0 28px 90px #05070dbb;
-}
-
-.inbox-contact-dialog::backdrop {
-    background: #080a14bd;
-}
-
-.inbox-contact-dialog header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 14px 4px;
-}
-
-.inbox-contact-dialog form {
-    padding: 4px 14px 12px;
-}
-
-.inbox-contact-results {
-    margin-top: 8px;
-    max-height: min(52dvh, 460px);
-    overflow: auto;
 }
 
 .inbox-contact-option {

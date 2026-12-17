@@ -6,6 +6,7 @@
     <title>NWL Tech CRM</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/atendimento.css">
+    <link rel="stylesheet" href="css/vidro.css">
     <!-- FontAwesome para ícones modernos -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -132,14 +133,43 @@
                             <option value="com">Com site informado</option>
                         </select>
                     </div>
-                    <div class="checkbox-group" style="margin-top: 20px;">
+                    <div class="checkbox-group clientes-filtro-whatsapp">
                         <input type="checkbox" id="filtro-cliente-whatsapp" onchange="renderizarClientes()">
                         <label for="filtro-cliente-whatsapp">Só com WhatsApp</label>
                     </div>
                 </div>
             </div>
 
-            <div id="lista-clientes"></div>
+            <div class="clientes-painel">
+                <div id="lista-clientes" class="clientes-lista" aria-label="Clientes"></div>
+                <div id="cliente-ficha-desktop">
+                    <p id="cliente-ficha-vazia" class="form-card cliente-ficha-vazia">Selecione um cliente para ver os detalhes.</p>
+                    <section id="cliente-ficha" class="form-card cliente-ficha" aria-labelledby="ficha-cliente-nome" hidden>
+                        <div id="cliente-ficha-info">
+                            <header class="cliente-ficha-cabecalho">
+                                <div class="cliente-avatar" id="ficha-cliente-avatar" aria-hidden="true"></div>
+                                <div>
+                                    <h3 id="ficha-cliente-nome"></h3>
+                                    <span id="ficha-cliente-status" class="cliente-status"></span>
+                                </div>
+                            </header>
+                            <dl class="cliente-ficha-dados">
+                                <div><dt>Telefone</dt><dd id="ficha-cliente-telefone"></dd></div>
+                                <div><dt>Cidade</dt><dd id="ficha-cliente-cidade"></dd></div>
+                                <div><dt>Nicho</dt><dd id="ficha-cliente-nicho"></dd></div>
+                                <div><dt>Site</dt><dd id="ficha-cliente-site"></dd></div>
+                                <div class="cliente-obs"><dt>Observações</dt><dd id="ficha-cliente-obs"></dd></div>
+                            </dl>
+                            <div class="cliente-ficha-acoes">
+                                <button type="button" id="ficha-cliente-conversar" class="btn-whatsapp" onclick="conversarComClienteSelecionado()"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Iniciar conversa</button>
+                                <button type="button" class="btn-sm" onclick="abrirModalEditarLead(clienteSelecionadoId, true)">Editar detalhes</button>
+                                <button type="button" class="btn-sm" onclick="excluirLead(clienteSelecionadoId)">Excluir</button>
+                            </div>
+                        </div>
+                        <div id="cliente-edicao-local" hidden></div>
+                    </section>
+                </div>
+            </div>
         </section>
 
         <section id="tab-chat" class="tab-content crm-inbox">
@@ -148,7 +178,7 @@
                     <h2>Atendimento</h2>
                     <p class="inbox-channel"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp Business</p>
                 </div>
-                <button type="button" class="inbox-primary" onclick="abrirModalNovaConversa()">
+                <button type="button" class="inbox-primary" aria-controls="wa-contatos" onclick="abrirBuscaNovaConversa()">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i> Nova conversa
                 </button>
             </div>
@@ -163,7 +193,8 @@
                         <label class="inbox-search">
                             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                             <input type="search" id="wa-filtro-busca" aria-label="Buscar conversa por nome ou telefone"
-                                placeholder="Buscar nome ou telefone" oninput="renderizarConversasWhatsApp()">
+                                aria-controls="wa-lista-conversas wa-contatos" placeholder="Buscar nome ou telefone" autocomplete="off"
+                                oninput="renderizarConversasWhatsApp()">
                         </label>
                         <div class="inbox-filter-chips" aria-label="Filtrar conversas">
                             <button type="button" class="active" data-filtro="TODOS" aria-pressed="true" onclick="selecionarFiltroConversa('TODOS')">Todas</button>
@@ -173,7 +204,16 @@
                         </div>
                         <p id="wa-sync-status" class="inbox-status" role="status" hidden></p>
                     </div>
-                    <div id="wa-lista-conversas" class="inbox-list"></div>
+                    <div class="inbox-list">
+                        <div id="wa-lista-conversas"></div>
+                        <section id="wa-contatos" class="inbox-inline-contacts" aria-label="Contatos encontrados" hidden>
+                            <header class="inbox-inline-heading">
+                                <h3>Buscar contato</h3>
+                                <button type="button" id="wa-fechar-busca" class="inbox-icon" aria-label="Fechar busca" onclick="fecharBuscaNovaConversa()" hidden>×</button>
+                            </header>
+                            <div id="wa-contatos-encontrados"></div>
+                        </section>
+                    </div>
                 </aside>
 
                 <div id="wa-thread-empty" class="inbox-thread-empty">
@@ -244,12 +284,14 @@
                     <div class="input-group">
                         <label for="chat-telefone">Destinatário</label>
                         <div class="inbox-destination">
-                            <input type="tel" id="chat-telefone" placeholder="DDD e telefone" autocomplete="off" oninput="limparDestinoSelecionado()">
-                            <button type="button" class="inbox-secondary" onclick="abrirModalNovaConversa('envio')">
+                            <input type="search" id="chat-telefone" placeholder="Nome ou telefone com DDD" autocomplete="off"
+                                aria-controls="envio-contatos-encontrados" oninput="buscarDestinoEnvio()" onkeydown="tecladoBuscaEnvio(event)">
+                            <button type="button" class="inbox-secondary" onclick="abrirBuscaDestinoEnvio()">
                                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar contato
                             </button>
                         </div>
                         <p id="envio-destino-nome" class="desc-sm" hidden></p>
+                        <div id="envio-contatos-encontrados" class="inbox-inline-contacts inbox-destination-results" aria-label="Contatos encontrados" hidden></div>
                     </div>
                     <div class="input-group">
                         <label for="envio-tipo">Tipo de mensagem</label>
@@ -438,23 +480,6 @@
 
     </main>
 
-    <dialog id="modal-nova-conversa" class="inbox-contact-dialog" aria-labelledby="nwl-contact-title">
-        <header>
-            <h3 id="nwl-contact-title">Buscar contato</h3>
-            <button type="button" class="inbox-icon" onclick="fecharModalNovaConversa()" aria-label="Fechar busca">
-                <span aria-hidden="true">×</span>
-            </button>
-        </header>
-        <form onsubmit="event.preventDefault(); escolherPrimeiroContato()">
-            <label class="inbox-search">
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <input id="busca-cliente-nova-conversa" type="search" aria-label="Buscar contato por nome ou telefone"
-                    placeholder="Nome ou telefone com DDD" oninput="renderizarListaNovaConversa()" autocomplete="off">
-            </label>
-            <div id="lista-clientes-nova-conversa" class="inbox-contact-results" aria-label="Contatos encontrados"></div>
-        </form>
-    </dialog>
-
     <!-- Modal de Cadastro Manual de Cliente (POST /api/leads) -->
     <div id="modal-novo-lead" class="result-box hidden" style="position: fixed; inset: 0; z-index: 999; margin: 0; border-radius: 0; background: rgba(0, 0, 0, 0.85); display: flex; align-items: center; justify-content: center; padding: 16px;">
         <div class="form-card" style="width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto;">
@@ -510,7 +535,7 @@
 
     <!-- Modal de Edição de Cliente (PUT) -->
     <div id="modal-editar-lead" class="result-box hidden" style="position: fixed; inset: 0; z-index: 999; margin: 0; border-radius: 0; background: rgba(0, 0, 0, 0.8); display: flex; align-items: center; justify-content: center; padding: 16px;">
-        <div class="form-card" style="width: 100%; max-width: 440px;">
+        <form id="editor-cliente" class="form-card cliente-editor" onsubmit="event.preventDefault(); salvarEdicaoLead()">
             <h3 style="margin-bottom: 12px;"><i class="fa-solid fa-pen"></i> Editar Cliente</h3>
             <input type="hidden" id="edit-lead-id">
 
@@ -526,6 +551,16 @@
                 <label>Cidade</label>
                 <input type="text" id="edit-lead-cidade">
             </div>
+            <div class="input-row">
+                <div class="input-group">
+                    <label for="edit-lead-nicho">Nicho</label>
+                    <input type="text" id="edit-lead-nicho">
+                </div>
+                <div class="input-group">
+                    <label for="edit-lead-website">Site</label>
+                    <input type="text" id="edit-lead-website">
+                </div>
+            </div>
             <div class="input-group">
                 <label>Status Kanban</label>
                 <select id="edit-lead-status">
@@ -540,11 +575,12 @@
                 <textarea id="edit-lead-obs" rows="3"></textarea>
             </div>
 
+            <p id="edit-lead-feedback" class="cliente-edicao-feedback" role="status" hidden></p>
             <div class="input-row">
-                <button class="btn-sm" onclick="fecharModalEditarLead()">Cancelar</button>
-                <button class="btn-primary" onclick="salvarEdicaoLead()">Salvar Alterações</button>
+                <button type="button" class="btn-sm" onclick="fecharModalEditarLead()">Cancelar</button>
+                <button type="submit" id="edit-lead-salvar" class="btn-primary">Salvar Alterações</button>
             </div>
-        </div>
+        </form>
     </div>
 
     <!-- Navegação Inferior Fixa (Mobile) -->

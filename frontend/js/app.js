@@ -2,6 +2,8 @@
 const URL_PADRAO_BACKEND = "https://nwltechcrm-production.up.railway.app";
 let API_URL = localStorage.getItem("nwl_backend_url") || URL_PADRAO_BACKEND;
 let LEADS_CACHE = [];
+let clienteSelecionadoId = "";
+const clientesViewport = window.matchMedia("(max-width: 767px)");
 
 async function apiCRM(caminho, opcoes = {}) {
     const resposta = await fetch(`${API_URL}${caminho}`, { cache: "no-store", ...opcoes });
@@ -225,7 +227,7 @@ function executarBusca() {
                 LEADS_CACHE = data.leads;
                 renderizarKanban(LEADS_CACHE);
                 renderizarClientes(LEADS_CACHE);
-                if (document.getElementById('modal-nova-conversa').open) renderizarListaNovaConversa();
+                atualizarBuscasDeContatos();
             } else {
                 carregarLeads();
             }
@@ -252,7 +254,7 @@ function carregarLeads() {
             LEADS_CACHE = leads;
             renderizarKanban(leads);
             renderizarClientes(leads);
-            if (document.getElementById('modal-nova-conversa').open) renderizarListaNovaConversa();
+            atualizarBuscasDeContatos();
         })
         .catch(err => console.error("Erro ao carregar leads:", err));
 }
@@ -325,57 +327,111 @@ function renderizarKanban(leads) {
     if (cFech) cFech.innerText = contadores["FECHADO"];
 }
 
-// Desenhar lista completa na aba Clientes com filtros
+function idDoCliente(lead) {
+    return String(lead.id || lead.place_id || "");
+}
+
+function clienteSelecionado() {
+    return LEADS_CACHE.find(lead => idDoCliente(lead) === clienteSelecionadoId);
+}
+
 function renderizarClientes(leads = LEADS_CACHE) {
     const lista = document.getElementById("lista-clientes");
-    if (!lista) return;
+    const ficha = document.getElementById("cliente-ficha");
+    const desktop = document.getElementById("cliente-ficha-desktop");
+    if (ficha.parentElement !== desktop) desktop.appendChild(ficha);
 
-    const termo = document.getElementById("filtro-cliente-texto")?.value || "";
-    const status = document.getElementById("filtro-cliente-status")?.value || "";
-    const site = document.getElementById("filtro-cliente-site")?.value || "";
-    const apenasComZap = Boolean(document.getElementById("filtro-cliente-whatsapp")?.checked);
-
-    const filtrados = (leads || []).filter(lead => {
+    const termo = document.getElementById("filtro-cliente-texto").value;
+    const status = document.getElementById("filtro-cliente-status").value;
+    const site = document.getElementById("filtro-cliente-site").value;
+    const apenasComZap = document.getElementById("filtro-cliente-whatsapp").checked;
+    const filtrados = leads.filter(lead => {
         const telefone = telefoneDoLead(lead);
         return bateBusca(termo, [lead.nome, lead.cidade, lead.nicho], [telefone])
             && (!status || (lead.status_kanban || "NOVO").trim().toUpperCase() === status)
             && (!site || siteInformado(lead) === (site === "com"))
             && (!apenasComZap || Boolean(telefone));
     });
-
-    if (!filtrados.length) {
-        lista.innerHTML = `<div class="lead-card"><div class="lead-info">Nenhum cliente encontrado com os filtros aplicados.</div></div>`;
-        return;
+    const selecionado = clienteSelecionadoId && filtrados.find(lead => idDoCliente(lead) === clienteSelecionadoId);
+    if (!selecionado && clienteSelecionadoId) {
+        if (document.getElementById("editor-cliente").parentElement.id === "cliente-edicao-local") fecharModalEditarLead();
+        clienteSelecionadoId = "";
     }
 
     lista.innerHTML = filtrados.map(lead => {
-        const idSeguro = escaparAspas(lead.id || lead.place_id || "");
-        const nome = escaparHtml(lead.nome || "Sem Nome");
-        const telefone = escaparHtml(lead.telefone || "Sem telefone");
-        const cidade = escaparHtml(lead.cidade || "-");
-        const nicho = escaparHtml(lead.nicho || "-");
-        const status = escaparHtml(lead.status_kanban || "NOVO");
-        const obs = escaparHtml(lead.observacoes || "");
-        const contato = telefoneDoLead(lead);
-        const idWhatsApp = escaparHtml(lead.id || lead.place_id);
-        const site = /^https?:\/\//i.test(lead.website || "") ? escaparHtml(lead.website) : "";
+        const id = idDoCliente(lead);
+        const ativo = Boolean(selecionado && id === clienteSelecionadoId);
+        const nome = lead.nome || "Sem Nome";
+        const telefone = telefoneDoLead(lead);
+        const dados = [exibirTelefone(numeroWhatsApp(telefone)) || telefone || "Sem telefone", lead.cidade, lead.nicho]
+            .filter(Boolean).join(" · ");
+        return `<button type="button" class="cliente-item${ativo ? " selecionado" : ""}"
+                data-cliente-id="${escaparHtml(id)}" aria-controls="cliente-ficha" aria-expanded="${ativo}" ${id ? "" : "disabled"}>
+            <span class="cliente-avatar" aria-hidden="true">${escaparHtml(obterIniciais(nome))}</span>
+            <span class="cliente-item-texto">
+                <strong>${escaparHtml(nome)}</strong>
+                <small>${escaparHtml(dados)}</small>
+            </span>
+            <span class="cliente-status">${escaparHtml(lead.status_kanban || "NOVO")}</span>
+            <span class="cliente-item-seta" aria-hidden="true">›</span>
+        </button>`;
+    }).join("") || '<div class="lead-card"><div class="lead-info">Nenhum cliente encontrado com os filtros aplicados.</div></div>';
 
-        return `
-            <div class="lead-card">
-                <div class="lead-name">${nome} <span style="font-size:0.75rem; opacity:0.8;">[${status}]</span></div>
-                <div class="lead-info">
-                    📞 ${telefone} • 📍 ${cidade}<br>
-                    🏷️ ${nicho} ${site ? `• <a href="${site}" target="_blank" rel="noopener noreferrer">Site</a>` : "• Sem site informado"}
-                    ${obs ? `<br>📝 ${obs}` : ""}
-                </div>
-                <div class="lead-actions">
-                    ${contato ? `<button type="button" class="btn-sm" data-whatsapp-lead="${idWhatsApp}">Conversar no CRM</button>` : ""}
-                    <button class="btn-sm" onclick="abrirModalEditarLead('${idSeguro}')">Editar</button>
-                    <button class="btn-sm" onclick="excluirLead('${idSeguro}')">Excluir</button>
-                </div>
-            </div>
-        `;
-    }).join("");
+    ficha.hidden = !selecionado;
+    document.getElementById("cliente-ficha-vazia").hidden = Boolean(selecionado);
+    if (selecionado) preencherFichaCliente(selecionado);
+    posicionarFichaCliente();
+}
+
+function preencherFichaCliente(lead) {
+    const nome = lead.nome || "Sem Nome";
+    const telefone = telefoneDoLead(lead);
+    const numero = numeroWhatsApp(telefone);
+    const campos = {
+        avatar: obterIniciais(nome),
+        nome,
+        status: lead.status_kanban || "NOVO",
+        telefone: exibirTelefone(numero) || telefone || "Sem telefone",
+        cidade: lead.cidade || "–",
+        nicho: lead.nicho || "–",
+        obs: lead.observacoes || "–",
+    };
+    for (const [campo, valor] of Object.entries(campos)) {
+        document.getElementById(`ficha-cliente-${campo}`).textContent = valor;
+    }
+    const site = document.getElementById("ficha-cliente-site");
+    if (/^https?:\/\//i.test(lead.website || "")) {
+        const link = document.createElement("a");
+        link.href = lead.website;
+        link.textContent = lead.website;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        site.replaceChildren(link);
+    } else {
+        site.textContent = lead.website || "Sem site informado";
+    }
+    document.getElementById("ficha-cliente-conversar").hidden = !numero;
+}
+
+function posicionarFichaCliente() {
+    const ficha = document.getElementById("cliente-ficha");
+    const selecionado = document.querySelector("#lista-clientes .cliente-item.selecionado");
+    if (clientesViewport.matches && selecionado) selecionado.after(ficha);
+    else document.getElementById("cliente-ficha-desktop").appendChild(ficha);
+}
+
+function selecionarCliente(id) {
+    if (id === clienteSelecionadoId) return;
+    fecharModalEditarLead();
+    clienteSelecionadoId = id;
+    renderizarClientes();
+    document.querySelector("#lista-clientes .cliente-item.selecionado")?.focus({ preventScroll: true });
+    if (clientesViewport.matches) document.getElementById("cliente-ficha").scrollIntoView({ block: "nearest" });
+}
+
+function conversarComClienteSelecionado() {
+    const lead = clienteSelecionado();
+    if (lead) iniciarConversaComLead(lead.nome, telefoneDoLead(lead));
 }
 
 // Cadastro Manual de Cliente (POST /api/leads)
@@ -435,7 +491,7 @@ function salvarNovoLeadManual() {
             LEADS_CACHE = data.leads;
             renderizarKanban(LEADS_CACHE);
             renderizarClientes(LEADS_CACHE);
-            if (document.getElementById('modal-nova-conversa').open) renderizarListaNovaConversa();
+            atualizarBuscasDeContatos();
         } else {
             carregarLeads();
         }
@@ -443,59 +499,71 @@ function salvarNovoLeadManual() {
     .catch(err => alert("Erro ao cadastrar cliente: " + (err.message || "Falha de conexão.")));
 }
 
-function abrirModalEditarLead(leadId) {
-    const lead = (LEADS_CACHE || []).find(item => String(item.id || item.place_id) === String(leadId));
+function abrirModalEditarLead(leadId, dentroFicha = false) {
+    const lead = LEADS_CACHE.find(item => idDoCliente(item) === String(leadId));
     if (!lead) return;
+    fecharModalEditarLead();
 
-    const idInput = document.getElementById("edit-lead-id");
-    const nomeInput = document.getElementById("edit-lead-nome");
-    const telInput = document.getElementById("edit-lead-telefone");
-    const cidInput = document.getElementById("edit-lead-cidade");
-    const statusSelect = document.getElementById("edit-lead-status");
-    const obsInput = document.getElementById("edit-lead-obs");
-    const modal = document.getElementById("modal-editar-lead");
-
-    if (idInput) idInput.value = lead.id ?? lead.place_id ?? "";
-    if (nomeInput) nomeInput.value = lead.nome || "";
-    if (telInput) telInput.value = lead.telefone || "";
-    if (cidInput) cidInput.value = lead.cidade || "";
-    if (statusSelect) statusSelect.value = (lead.status_kanban || "NOVO").toUpperCase();
-    if (obsInput) obsInput.value = lead.observacoes || "";
-    if (modal) modal.classList.remove("hidden");
+    const campos = {
+        id: idDoCliente(lead),
+        nome: lead.nome || "",
+        telefone: lead.telefone || "",
+        cidade: lead.cidade || "",
+        nicho: lead.nicho || "",
+        website: lead.website || "",
+        status: (lead.status_kanban || "NOVO").toUpperCase(),
+        obs: lead.observacoes || "",
+    };
+    for (const [campo, valor] of Object.entries(campos)) {
+        document.getElementById(`edit-lead-${campo}`).value = valor;
+    }
+    if (dentroFicha) {
+        const local = document.getElementById("cliente-edicao-local");
+        local.appendChild(document.getElementById("editor-cliente"));
+        document.getElementById("cliente-ficha-info").hidden = true;
+        local.hidden = false;
+    } else {
+        document.getElementById("modal-editar-lead").classList.remove("hidden");
+    }
+    document.getElementById("edit-lead-nome").focus();
 }
 
 function fecharModalEditarLead() {
     const modal = document.getElementById("modal-editar-lead");
-    if (modal) modal.classList.add("hidden");
+    const editor = document.getElementById("editor-cliente");
+    modal.classList.add("hidden");
+    if (editor.parentElement !== modal) modal.appendChild(editor);
+    document.getElementById("cliente-edicao-local").hidden = true;
+    document.getElementById("cliente-ficha-info").hidden = false;
+    mostrarFeedback("edit-lead-feedback");
 }
 
-function salvarEdicaoLead() {
-    const leadId = document.getElementById("edit-lead-id")?.value;
-    if (!leadId) return;
-
+async function salvarEdicaoLead() {
+    const leadId = document.getElementById("edit-lead-id").value;
+    const botao = document.getElementById("edit-lead-salvar");
+    if (!leadId || botao.disabled) return;
+    const lerCampo = campo => document.getElementById(`edit-lead-${campo}`).value.trim();
     const payload = {
-        nome: document.getElementById("edit-lead-nome")?.value.trim() || "",
-        telefone: document.getElementById("edit-lead-telefone")?.value.trim() || "",
-        cidade: document.getElementById("edit-lead-cidade")?.value.trim() || "",
-        status_kanban: document.getElementById("edit-lead-status")?.value || "NOVO",
-        observacoes: document.getElementById("edit-lead-obs")?.value.trim() || ""
+        nome: lerCampo("nome"), telefone: lerCampo("telefone"), cidade: lerCampo("cidade"),
+        nicho: lerCampo("nicho"), website: lerCampo("website"), status_kanban: lerCampo("status"),
+        observacoes: lerCampo("obs"),
     };
+    if (!payload.nome) {
+        mostrarFeedback("edit-lead-feedback", "Informe o nome do cliente.", "erro");
+        document.getElementById("edit-lead-nome").focus();
+        return;
+    }
 
-    fetch(`${API_URL}/api/leads/${encodeURIComponent(leadId)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-    })
-    .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `Erro HTTP ${res.status}`);
-        return data;
-    })
-    .then(() => {
-        fecharModalEditarLead();
+    botao.disabled = true;
+    try {
+        await apiCRM(`/api/leads/${encodeURIComponent(leadId)}`, jsonCRM("PUT", payload));
+        if (document.getElementById("edit-lead-id").value === leadId) fecharModalEditarLead();
         carregarLeads();
-    })
-    .catch(err => alert("Erro ao salvar edição: " + (err.message || "Falha de conexão.")));
+    } catch (erro) {
+        if (document.getElementById("edit-lead-id").value === leadId) mostrarFeedback("edit-lead-feedback", erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
 }
 
 function excluirLead(leadId) {
@@ -615,6 +683,11 @@ function criarModeloMeta() {
 
 document.addEventListener("DOMContentLoaded", () => {
     verificarConexao();
+    clientesViewport.addEventListener("change", posicionarFichaCliente);
+    document.getElementById("lista-clientes").addEventListener("click", event => {
+        const item = event.target.closest("[data-cliente-id]");
+        if (item) selecionarCliente(item.dataset.clienteId);
+    });
     document.addEventListener("click", event => {
         const button = event.target.closest("[data-whatsapp-lead]");
         if (!button) return;

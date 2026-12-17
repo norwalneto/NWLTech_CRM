@@ -5,7 +5,8 @@ const atendimentoWhatsApp = {
     ativa: null,
     filtro: "TODOS",
     modo: "conversas",
-    seletor: "conversa",
+    buscaNovaConversa: false,
+    buscaEnvio: false,
     destino: null,
     modelos: new Map(),
     timer: null,
@@ -72,7 +73,11 @@ function reiniciarConexaoWhatsApp() {
     wa.mensagensDigitadas.clear();
     wa.modelos.clear();
     wa.destino = null;
+    wa.buscaNovaConversa = false;
+    wa.buscaEnvio = false;
+    document.getElementById("wa-filtro-busca").value = "";
     document.getElementById("chat-telefone").value = "";
+    renderizarContatosEnvio();
     limparDestinoSelecionado();
     voltarParaListaConversas();
     popularSelectsTemplates();
@@ -89,7 +94,10 @@ function mudarSubAbaWhatsApp(modo) {
         botao.setAttribute("aria-pressed", String(ativa));
     }
     if (modo === "conversas") carregarConversasWhatsApp();
-    else carregarTemplatesMeta();
+    else {
+        renderizarContatosEnvio();
+        carregarTemplatesMeta();
+    }
     ajustarSincronizacaoWhatsApp();
 }
 
@@ -137,6 +145,7 @@ async function atualizarConversaAtiva(revisao = atendimentoWhatsApp.revisao) {
 }
 
 function selecionarFiltroConversa(filtro) {
+    atendimentoWhatsApp.buscaNovaConversa = false;
     atendimentoWhatsApp.filtro = filtro;
     for (const btn of document.querySelectorAll(".inbox-filter-chips button")) {
         const ativo = btn.dataset.filtro === filtro;
@@ -150,6 +159,7 @@ function renderizarConversasWhatsApp() {
     const wa = atendimentoWhatsApp;
     const lista = document.getElementById("wa-lista-conversas");
     const termo = document.getElementById("wa-filtro-busca").value;
+    const mostraContatos = renderizarContatosNasConversas(termo);
     const contatos = [...wa.rascunhos.values(), ...wa.conversas].filter(conv => {
         if (!bateBusca(termo, [conv.nome], [conv.telefone])) return false;
         if (wa.filtro === "NAO_LIDAS") return conv.nao_lidas > 0;
@@ -157,6 +167,8 @@ function renderizarConversasWhatsApp() {
         if (wa.filtro === "JANELA_24H") return conv.janela_24h;
         return true;
     });
+    lista.hidden = wa.buscaNovaConversa || (mostraContatos && !contatos.length);
+    if (lista.hidden) return;
     lista.innerHTML = contatos.map(conv => {
         const ativa = conv.id === wa.ativa?.id;
         return `<button type="button" class="inbox-row${ativa ? " selected" : ""}" data-conversa="${escaparHtml(conv.id)}" aria-current="${ativa}">
@@ -272,21 +284,6 @@ function alternarBuscaHistorico() {
     } else campo.focus();
 }
 
-function abrirModalNovaConversa(modo = "conversa") {
-    atendimentoWhatsApp.seletor = modo;
-    const dialogo = document.getElementById("modal-nova-conversa");
-    const campo = document.getElementById("busca-cliente-nova-conversa");
-    campo.value = "";
-    renderizarListaNovaConversa();
-    if (!dialogo.open) dialogo.showModal();
-    campo.focus();
-    carregarLeads();
-}
-
-function fecharModalNovaConversa() {
-    document.getElementById("modal-nova-conversa").close();
-}
-
 function contatosDoCRM() {
     const contatos = new Map();
     for (const lead of LEADS_CACHE) {
@@ -296,7 +293,7 @@ function contatosDoCRM() {
             nome: lead.nome || "Contato", telefone, detalhe: [lead.nicho, lead.cidade].filter(Boolean).join(" · "),
         });
     }
-    for (const conversa of atendimentoWhatsApp.conversas) {
+    for (const conversa of [...atendimentoWhatsApp.rascunhos.values(), ...atendimentoWhatsApp.conversas]) {
         const chave = conversa.telefone || conversa.id;
         contatos.set(chave, {
             telefone: conversa.telefone ? "+" + conversa.telefone : "", conversaId: conversa.id,
@@ -306,47 +303,145 @@ function contatosDoCRM() {
     return [...contatos.values()];
 }
 
-function renderizarListaNovaConversa() {
-    const termo = document.getElementById("busca-cliente-nova-conversa").value.trim();
-    const lista = document.getElementById("lista-clientes-nova-conversa");
-    const contatos = contatosDoCRM().sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    const encontrados = contatos.filter(c => bateBusca(termo, [c.nome, c.detalhe], [c.telefone]));
-    const numeroManual = /^[\s+().\d-]+$/.test(termo) ? numeroWhatsApp(termo) : "";
-    lista.replaceChildren();
-    const adicionarOpcao = contato => {
+function numeroDaBusca(termo) {
+    const valor = termo.trim();
+    if (!/^[\s+().\d-]+$/.test(valor)) return "";
+    if (!valor.startsWith("+") && !valor.startsWith("00") && normalizarTelefone(valor).length < 10) return "";
+    return numeroWhatsApp(valor);
+}
+
+function opcoesDeContato(termo, somenteNovos = false) {
+    const correspondencias = contatosDoCRM()
+        .filter(contato => bateBusca(termo, [contato.nome, contato.detalhe], [contato.telefone]))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    const contatos = somenteNovos ? correspondencias.filter(contato => !contato.conversaId) : correspondencias;
+    const numero = numeroDaBusca(termo);
+    const manual = numero && !correspondencias.some(contato => numeroWhatsApp(contato.telefone) === numero)
+        ? { telefone: "+" + numero, manual: true }
+        : null;
+    return { contatos: contatos.slice(0, 40), manual, maisResultados: contatos.length > 40 };
+}
+
+const resultadosRenderizados = new WeakMap();
+
+function renderizarOpcoesDeContato(lista, opcoes, modo) {
+    const assinatura = JSON.stringify(opcoes);
+    if (resultadosRenderizados.get(lista) === assinatura) return;
+    resultadosRenderizados.set(lista, assinatura);
+
+    const itens = document.createDocumentFragment();
+    const criarOpcao = contato => {
+        const telefone = exibirTelefone(numeroWhatsApp(contato.telefone));
+        const nome = contato.manual ? (modo === "envio" ? "Usar este número" : "Iniciar conversa com este número") : contato.nome;
         const item = document.createElement("button");
         item.type = "button";
         item.className = "inbox-contact-option";
-        item.innerHTML = `<span class="inbox-avatar" aria-hidden="true">${escaparHtml(obterIniciais(contato.nome))}</span>
-            <span><strong>${escaparHtml(contato.nome)}</strong>
-                <small>${escaparHtml([exibirTelefone(numeroWhatsApp(contato.telefone)), contato.detalhe].filter(Boolean).join(" · ") || "Contato do WhatsApp")}</small></span>
-            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>`;
-        item.addEventListener("click", () => escolherContatoWhatsApp(contato));
-        lista.appendChild(item);
+        item.innerHTML = `<span class="inbox-avatar" aria-hidden="true">${escaparHtml(contato.manual ? "+" : obterIniciais(nome))}</span>
+            <span><strong>${escaparHtml(nome)}</strong>
+                <small>${escaparHtml([telefone, contato.detalhe].filter(Boolean).join(" · ") || "Contato do WhatsApp")}</small></span>
+            <span class="inbox-contact-seta" aria-hidden="true">›</span>`;
+        item.addEventListener("click", () => escolherContatoWhatsApp(contato, modo));
+        itens.append(item);
     };
-    if (numeroManual && !encontrados.some(c => numeroWhatsApp(c.telefone) === numeroManual)) {
-        adicionarOpcao({ nome: "Usar este número", telefone: "+" + numeroManual, manual: true });
-    }
-    encontrados.slice(0, 40).forEach(adicionarOpcao);
-    if (encontrados.length > 40) {
+
+    opcoes.contatos.forEach(criarOpcao);
+    if (opcoes.manual) criarOpcao(opcoes.manual);
+    lista.replaceChildren(itens);
+    if (opcoes.maisResultados) {
         lista.insertAdjacentHTML("beforeend", '<p class="inbox-empty">Digite mais detalhes para encontrar um contato.</p>');
     }
-    if (!lista.children.length) lista.innerHTML = '<p class="inbox-empty">Nenhum contato encontrado. Digite um telefone com DDD para iniciar uma conversa.</p>';
+    if (!lista.children.length) {
+        lista.innerHTML = '<p class="inbox-empty">Nenhum contato encontrado. Digite um telefone com DDD para iniciar uma conversa.</p>';
+    }
 }
 
-function escolherPrimeiroContato() {
-    document.querySelector("#lista-clientes-nova-conversa button")?.click();
+function abrirBuscaNovaConversa() {
+    const wa = atendimentoWhatsApp;
+    if (wa.modo !== "conversas") mudarSubAbaWhatsApp("conversas");
+    const campo = document.getElementById("wa-filtro-busca");
+    campo.value = "";
+    selecionarFiltroConversa("TODOS");
+    wa.buscaNovaConversa = true;
+    voltarParaListaConversas();
+    campo.focus();
+    carregarLeads();
 }
 
-function escolherContatoWhatsApp(contato) {
-    fecharModalNovaConversa();
-    if (atendimentoWhatsApp.seletor === "envio") {
-        atendimentoWhatsApp.destino = contato.manual ? { ...contato, nome: "" } : contato;
+function fecharBuscaNovaConversa() {
+    atendimentoWhatsApp.buscaNovaConversa = false;
+    const campo = document.getElementById("wa-filtro-busca");
+    campo.value = "";
+    renderizarConversasWhatsApp();
+    campo.focus();
+}
+
+function renderizarContatosNasConversas(termo) {
+    const wa = atendimentoWhatsApp;
+    const secao = document.getElementById("wa-contatos");
+    const buscaNova = wa.buscaNovaConversa;
+    const texto = termo.trim();
+    if (!buscaNova && (!texto || wa.filtro !== "TODOS")) {
+        secao.hidden = true;
+        return false;
+    }
+    const opcoes = opcoesDeContato(texto, !buscaNova);
+    secao.hidden = !buscaNova && !opcoes.contatos.length && !opcoes.manual;
+    document.getElementById("wa-fechar-busca").hidden = !buscaNova;
+    if (!secao.hidden) renderizarOpcoesDeContato(document.getElementById("wa-contatos-encontrados"), opcoes, "conversa");
+    return !secao.hidden;
+}
+
+function abrirBuscaDestinoEnvio() {
+    const wa = atendimentoWhatsApp;
+    const campo = document.getElementById("chat-telefone");
+    if (wa.destino) campo.value = "";
+    buscarDestinoEnvio();
+    campo.focus();
+    carregarLeads();
+}
+
+function buscarDestinoEnvio() {
+    limparDestinoSelecionado();
+    atendimentoWhatsApp.buscaEnvio = true;
+    renderizarContatosEnvio();
+}
+
+function renderizarContatosEnvio() {
+    const lista = document.getElementById("envio-contatos-encontrados");
+    lista.hidden = !atendimentoWhatsApp.buscaEnvio;
+    if (lista.hidden) return;
+    const termo = document.getElementById("chat-telefone").value.trim();
+    renderizarOpcoesDeContato(lista, opcoesDeContato(termo), "envio");
+}
+
+function tecladoBuscaEnvio(evento) {
+    if (evento.key === "Escape") {
+        atendimentoWhatsApp.buscaEnvio = false;
+        renderizarContatosEnvio();
+    } else if (evento.key === "Enter" && !evento.isComposing) {
+        evento.preventDefault();
+        const lista = document.getElementById("envio-contatos-encontrados");
+        if (!lista.hidden) lista.querySelector("button")?.click();
+    }
+}
+
+function atualizarBuscasDeContatos() {
+    if (!document.getElementById("tab-chat").classList.contains("active")) return;
+    if (atendimentoWhatsApp.modo === "envios") renderizarContatosEnvio();
+    else renderizarConversasWhatsApp();
+}
+
+function escolherContatoWhatsApp(contato, modo) {
+    const wa = atendimentoWhatsApp;
+    if (modo === "envio") {
+        wa.destino = contato.manual ? { ...contato, nome: "" } : contato;
+        wa.buscaEnvio = false;
         document.getElementById("chat-telefone").value = contato.telefone;
         mostrarFeedback("envio-destino-nome", contato.manual ? "" : contato.nome);
-    } else {
-        iniciarConversaComLead(contato.manual ? "" : contato.nome, contato.telefone, contato.conversaId);
+        renderizarContatosEnvio();
+        return;
     }
+    iniciarConversaComLead(contato.manual ? "" : contato.nome, contato.telefone, contato.conversaId);
 }
 
 function iniciarConversaComLead(nome, telefone, id) {
@@ -359,6 +454,8 @@ function iniciarConversaComLead(nome, telefone, id) {
             telefone: numero, mensagens: [], janela_24h: false, nao_lidas: 0 };
         wa.rascunhos.set(numero, conv);
     }
+    if (wa.buscaNovaConversa) document.getElementById("wa-filtro-busca").value = "";
+    wa.buscaNovaConversa = false;
     mudarAba("chat", document.getElementById("nav-whatsapp"));
     mudarSubAbaWhatsApp("conversas");
     abrirConversaWhatsApp(conv.id);
@@ -499,7 +596,7 @@ async function enviarMensagemWhatsApp() {
     const mensagem = input.value.trim();
     const usarModelo = document.getElementById("envio-tipo").value === "TEMPLATE";
     const modelo = usarModelo && wa.modelos.get(document.getElementById("envio-template-nome").value);
-    if (!numeroWhatsApp(telefone) && !wa.destino?.conversaId) {
+    if (!numeroDaBusca(telefone) && !wa.destino?.conversaId) {
         mostrarFeedback("envio-feedback", "Escolha um contato ou informe o telefone com DDD.", "erro");
         return;
     }

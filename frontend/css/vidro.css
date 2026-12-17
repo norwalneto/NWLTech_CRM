@@ -1,0 +1,475 @@
+:root {
+    --vidro-luz: color-mix(in srgb, var(--text-main) 13%, transparent);
+    --vidro-sombra: color-mix(in srgb, var(--bg-primary) 68%, transparent);
+    --vidro-borda: color-mix(in srgb, var(--border-color) 62%, var(--text-muted));
+    --vidro-painel: color-mix(in srgb, var(--bg-secondary) 72%, transparent);
+    --vidro-cartao: color-mix(in srgb, var(--bg-card) 78%, transparent);
+    --vidro-brilho: linear-gradient(152deg, var(--vidro-luz), transparent 38%);
+}
+
+body {
+    background-image:
+        radial-gradient(ellipse at 94% 9%, color-mix(in srgb, var(--accent-green) 7%, transparent), transparent 38%),
+        radial-gradient(ellipse 110% 75% at 100% -24%, transparent 60%,
+            color-mix(in srgb, var(--text-main) 7%, transparent) 72%, transparent 86%),
+        radial-gradient(ellipse 96% 65% at 0% 89%, transparent 38%,
+            color-mix(in srgb, var(--text-main) 5%, transparent) 54%, transparent 69%),
+        linear-gradient(146deg, transparent 9%, color-mix(in srgb, var(--bg-card) 68%, transparent) 24%, transparent 42%,
+            color-mix(in srgb, var(--bg-card) 90%, transparent) 64%, transparent 83%),
+        radial-gradient(ellipse at 12% 66%, var(--bg-card), transparent 67%);
+    background-attachment: fixed;
+}
+
+.app-header,
+.bottom-nav {
+    background-image: linear-gradient(165deg, var(--vidro-luz), transparent 54%);
+    background-color: var(--vidro-painel);
+    border-color: var(--vidro-borda);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 5px 20px var(--vidro-sombra);
+}
+
+.form-card,
+.result-box,
+.kanban-column,
+.inbox-workspace,
+.cliente-item {
+    background-image: var(--vidro-brilho);
+    background-color: var(--vidro-cartao);
+    border-color: var(--vidro-borda);
+    box-shadow: inset 0 1px 0 var(--vidro-luz), 0 12px 26px var(--vidro-sombra);
+}
+
+.form-card,
+.kanban-column,
+.inbox-workspace {
+    border-radius: 16px;
+}
+
+.tab-content > .form-card,
+.tab-content > .result-box:not(.hidden),
+.inbox-workspace,
+.inbox-envios-card,
+.crm-ai .form-card,
+.clientes-painel .cliente-ficha {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.app-header .brand-nwl,
+.app-header .brand-tech {
+    letter-spacing: .08em;
+}
+
+.tab-content h2 {
+    letter-spacing: -.035em;
+}
+
+.btn-primary,
+.btn-whatsapp,
+.btn-sm,
+.inbox-primary,
+.inbox-secondary {
+    box-shadow: inset 0 1px 0 var(--vidro-luz), 0 3px 8px var(--vidro-sombra);
+}
+
+.kanban-column {
+    background-color: var(--vidro-painel);
+    padding: 12px;
+}
+
+.kanban-column .col-title {
+    border-bottom-color: var(--vidro-luz);
+    color: var(--text-main);
+    font-size: .9rem;
+}
+
+.kanban-column .lead-card {
+    background-image: var(--vidro-brilho);
+    background-color: var(--vidro-cartao);
+    border-color: var(--vidro-borda);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 var(--vidro-luz), 0 8px 16px var(--vidro-sombra);
+    padding: 12px;
+}
+
+.crm-inbox .inbox-sidebar,
+.crm-inbox .inbox-thread-header,
+.crm-inbox .inbox-template-drawer,
+.crm-inbox .inbox-compose {
+    background-color: color-mix(in srgb, var(--inbox-surface) 79%, transparent);
+}
+
+.crm-inbox .inbox-thread-header {
+    background-image: var(--vidro-brilho);
+    box-shadow: inset 0 1px 0 var(--vidro-luz);
+}
+
+.crm-inbox .inbox-messages {
+    background-image: radial-gradient(ellipse at 86% 13%, color-mix(in srgb, var(--inbox-accent) 9%, transparent), transparent 57%);
+}
+
+.crm-inbox .inbox-thread-empty {
+    background: radial-gradient(ellipse at 50% 28%, var(--vidro-luz), transparent 63%);
+}
+
+.crm-inbox .inbox-message {
+    background-image: linear-gradient(150deg, var(--vidro-luz), transparent 51%);
+    box-shadow: 0 6px 14px var(--vidro-sombra);
+}
+
+.inbox-inline-contacts {
+    border-top: 1px solid var(--vidro-luz);
+    margin-top: 7px;
+}
+
+.inbox-inline-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 10px 4px;
+}
+
+.inbox-inline-heading h3 {
+    color: var(--inbox-muted);
+    font-size: .84rem;
+    font-weight: 650;
+}
+
+.inbox-inline-heading .inbox-icon {
+    min-height: 30px;
+    font-size: 1.25rem;
+}
+
+.inbox-destination-results {
+    max-height: 250px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    border: 1px solid var(--inbox-border);
+    border-radius: 9px;
+    padding: 4px;
+    background-color: color-mix(in srgb, var(--inbox-panel) 88%, transparent);
+}
+
+.inbox-contact-seta {
+    color: var(--inbox-accent);
+    font-size: 1.34rem;
+}
+
+.clientes-painel {
+    display: grid;
+    gap: 12px;
+}
+
+.clientes-lista {
+    min-width: 0;
+}
+
+.cliente-item {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto 12px;
+    align-items: center;
+    width: 100%;
+    min-height: 67px;
+    gap: 10px;
+    padding: 10px 12px;
+    text-align: left;
+    border: 1px solid var(--vidro-borda);
+    border-radius: 12px;
+    color: var(--text-main);
+}
+
+.cliente-item:hover,
+.cliente-item.selecionado {
+    background-color: var(--bg-card);
+    border-color: color-mix(in srgb, var(--accent-green) 53%, var(--border-color));
+}
+
+.cliente-item:focus-visible {
+    outline: 2px solid var(--accent-green);
+    outline-offset: 2px;
+}
+
+.cliente-avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    border: 1px solid var(--vidro-luz);
+    background-color: var(--bg-secondary);
+    color: var(--accent-green);
+    font-weight: 750;
+    font-size: .8rem;
+}
+
+.cliente-item-texto {
+    min-width: 0;
+}
+
+.cliente-item-texto strong,
+.cliente-item-texto small {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cliente-item-texto strong {
+    font-size: .91rem;
+    line-height: 1.35;
+}
+
+.cliente-item-texto small,
+.cliente-item-seta {
+    color: var(--text-muted);
+}
+
+.cliente-item-texto small {
+    margin-top: 4px;
+    font-size: .77rem;
+}
+
+.cliente-item-seta {
+    font-size: 1.3rem;
+    line-height: 1;
+}
+
+.cliente-status {
+    border: 1px solid var(--vidro-luz);
+    border-radius: 7px;
+    padding: 3px 6px;
+    background-color: var(--bg-secondary);
+    color: var(--text-main);
+    font-size: .65rem;
+    font-weight: 650;
+}
+
+.cliente-ficha,
+.cliente-ficha-vazia {
+    width: 100%;
+    margin: 0;
+}
+
+.cliente-ficha-vazia {
+    color: var(--text-muted);
+    font-size: .89rem;
+    padding: 18px 16px;
+}
+
+.cliente-ficha-cabecalho {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 13px;
+    border-bottom: 1px solid var(--vidro-luz);
+}
+
+.cliente-ficha-cabecalho .cliente-avatar {
+    flex: 0 0 40px;
+}
+
+.cliente-ficha-cabecalho h3 {
+    font-size: 1.03rem;
+    margin-bottom: 4px;
+    overflow-wrap: anywhere;
+}
+
+.cliente-ficha-dados {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 14px;
+    margin: 14px 0 16px;
+}
+
+.cliente-ficha-dados dt {
+    color: var(--text-muted);
+    font-size: .76rem;
+    margin-bottom: 4px;
+}
+
+.cliente-ficha-dados dd {
+    color: var(--text-main);
+    font-size: .86rem;
+    overflow-wrap: anywhere;
+}
+
+.cliente-ficha-dados a {
+    color: var(--accent-green);
+}
+
+.cliente-ficha-dados dd,
+.cliente-obs {
+    min-width: 0;
+}
+
+.cliente-obs {
+    grid-column: 1 / -1;
+}
+
+.cliente-obs dd {
+    white-space: pre-wrap;
+}
+
+.cliente-ficha-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+
+.cliente-ficha-acoes .btn-whatsapp,
+.cliente-ficha-acoes .btn-sm {
+    min-height: 37px;
+    width: auto;
+    padding: 7px 10px;
+    font-size: .83rem;
+}
+
+.cliente-editor {
+    width: 100%;
+    max-width: 440px;
+    margin-bottom: 0;
+}
+
+.cliente-editor h3 {
+    margin-bottom: 12px;
+}
+
+.cliente-ficha .cliente-editor {
+    max-width: none;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+.cliente-edicao-feedback {
+    color: var(--danger);
+    margin: 0 0 10px;
+    font-size: .82rem;
+    overflow-wrap: anywhere;
+}
+
+.clientes-filtro-whatsapp {
+    margin-top: 17px;
+}
+
+@media (min-width: 768px) {
+    .clientes-painel {
+        grid-template-columns: minmax(0, 1.15fr) minmax(285px, 1fr);
+        align-items: start;
+    }
+
+    #lista-clientes {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+}
+
+@media (min-width: 1024px) {
+    body {
+        padding-bottom: 20px;
+    }
+
+    .app-header {
+        min-height: 66px;
+    }
+
+    .bottom-nav,
+    body:has(.crm-inbox.active) .bottom-nav {
+        position: fixed;
+        inset: 11px auto auto 50%;
+        transform: translateX(-50%);
+        width: max-content;
+        height: 44px;
+        padding: 4px;
+        gap: 4px;
+        border: 1px solid var(--vidro-borda);
+        border-radius: 12px;
+    }
+
+    .nav-item {
+        flex: 0 0 auto;
+        flex-direction: row;
+        width: auto;
+        height: 34px;
+        gap: 6px;
+        padding: 0 10px;
+        font-size: .79rem;
+        border: 1px solid transparent;
+    }
+
+    .nav-item i {
+        font-size: .81rem;
+    }
+
+    .nav-item.active {
+        background-color: var(--bg-card);
+        border-color: var(--vidro-luz);
+        box-shadow: inset 0 1px 0 var(--vidro-luz);
+    }
+
+    .app-container,
+    .app-container:has(.crm-inbox.active),
+    .app-container:has(.crm-ai.active) {
+        max-width: 1360px;
+        padding: 26px;
+    }
+
+    .tab-content > h2,
+    .tab-content > .kanban-header h2 {
+        font-size: 1.65rem;
+    }
+
+    #tab-buscador .form-card {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px 16px;
+    }
+
+    #tab-buscador .form-card .checkbox-group {
+        margin-bottom: 0;
+    }
+}
+
+@media (max-width: 767px) {
+    #cliente-ficha-desktop {
+        display: none;
+    }
+
+    .cliente-item {
+        grid-template-columns: 34px minmax(0, 1fr) auto 8px;
+        gap: 8px;
+    }
+
+    .cliente-item .cliente-avatar {
+        width: 34px;
+        height: 34px;
+    }
+
+    #tab-clientes .form-card > .input-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        align-items: end;
+    }
+
+    #tab-clientes .form-card > .input-row > .input-group {
+        margin-bottom: 0;
+    }
+
+    .clientes-filtro-whatsapp {
+        grid-column: 1 / -1;
+        margin: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    button {
+        transition: none;
+    }
+}

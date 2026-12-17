@@ -1,0 +1,295 @@
+import json
+import os
+import re
+import time
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, create_engine, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+import database
+
+
+class ChatBase(DeclarativeBase):
+    pass
+
+
+class Conversa(ChatBase):
+    __tablename__ = "crm_whatsapp_conversas"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    telefone: Mapped[str | None] = mapped_column(String(24), unique=True)
+    bsuid: Mapped[str | None] = mapped_column(String(128), unique=True)
+    nome: Mapped[str] = mapped_column(String(255))
+    lida_ate: Mapped[int] = mapped_column(Integer, default=0)
+    ia_pausada: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Mensagem(ChatBase):
+    __tablename__ = "crm_whatsapp_mensagens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    conversa_id: Mapped[str] = mapped_column(ForeignKey(Conversa.id), index=True)
+    meta_id: Mapped[str | None] = mapped_column(String(191), unique=True)
+    direcao: Mapped[str] = mapped_column(String(12))
+    tipo: Mapped[str] = mapped_column(String(24), default="text")
+    texto: Mapped[str] = mapped_column(Text)
+    instante: Mapped[int] = mapped_column(Integer)
+    hora_legada: Mapped[str | None] = mapped_column(String(12))
+
+
+class Entrega(ChatBase):
+    __tablename__ = "crm_whatsapp_entregas"
+
+    meta_id: Mapped[str] = mapped_column(String(191), primary_key=True)
+    estado: Mapped[str] = mapped_column(String(16))
+    ordem: Mapped[int] = mapped_column(Integer)
+
+
+class Preferencia(ChatBase):
+    __tablename__ = "crm_preferencias"
+
+    chave: Mapped[str] = mapped_column(String(100), primary_key=True)
+    valor: Mapped[str] = mapped_column(Text)
+
+
+ORDEM_ENTREGA = {"accepted": 0, "sent": 1, "failed": 2, "delivered": 3, "read": 4}
+
+
+def telefone_internacional(valor: str) -> str:
+    valor = str(valor or "").strip()
+    digitos = re.sub(r"[^0-9]", "", valor)
+    if valor.startswith("00"):
+        digitos = digitos[2:]
+    elif not valor.startswith("+") and len(digitos) in (10, 11):
+        digitos = "55" + digitos
+    return digitos if 8 <= len(digitos) <= 15 else ""
+
+
+def _importar_historico(session_factory, caminho: Path):
+    if not caminho.is_file():
+        return
+    chave = "whatsapp_historico_json_importado"
+    historico = json.loads(caminho.read_text(encoding="utf-8"))
+    try:
+        with session_factory.begin() as db:
+            if db.get(Preferencia, chave):
+                return
+            db.add(Preferencia(chave=chave, valor="true"))
+            db.flush()
+            for item in historico:
+                if not isinstance(item, dict):
+                    continue
+                telefone = telefone_internacional(item.get("telefone") or item.get("id"))
+                if not telefone:
+                    continue
+                conversa = db.get(Conversa, telefone)
+                if not conversa:
+                    conversa = Conversa(id=telefone, telefone=telefone, nome=(item.get("nome") or telefone)[:255])
+                    db.add(conversa)
+                    db.flush()
+                mensagens = []
+                for indice, registro in enumerate(item.get("mensagens") or []):
+                    if not isinstance(registro, dict):
+                        continue
+                    legado = f"{item.get('id') or telefone}:{indice}"
+                    identificador = "legacy-" + sha256(legado.encode()).hexdigest()
+                    direcao = "received" if registro.get("direcao") == "received" else "sent"
+                    novo = Mensagem(
+                        conversa_id=conversa.id, meta_id=identificador, direcao=direcao,
+                        texto=str(registro.get("texto") or ""), instante=0,
+                        hora_legada=str(registro.get("hora") or "")[:12],
+                    )
+                    mensagens.append(novo)
+                    db.add(novo)
+                db.flush()
+                recebidas = [m.id for m in mensagens if m.direcao == "received"]
+                nao_lidas = max(0, int(item.get("nao_lidas") or 0))
+                lidas = recebidas[:-nao_lidas] if nao_lidas else recebidas
+                conversa.lida_ate = max([conversa.lida_ate, *lidas])
+    except IntegrityError:
+        with session_factory() as db:
+            if not db.get(Preferencia, chave):
+                raise
+
+
+@lru_cache(maxsize=1)
+def sessoes():
+    pasta = Path(os.getenv("CRM_DATA_DIR") or database.BASE_DIR).resolve()
+    if database.engine:
+        engine = database.engine
+    elif database.DATABASE_URL:
+        engine = create_engine(database.DATABASE_URL, pool_pre_ping=True)
+    else:
+        pasta.mkdir(parents=True, exist_ok=True)
+        engine = create_engine(f"sqlite:///{pasta / 'crm_atendimento.sqlite3'}", connect_args={"timeout": 15})
+    ChatBase.metadata.create_all(engine)
+    session_factory = sessionmaker(engine, expire_on_commit=False)
+    legado = pasta / "whatsapp_conversas.json"
+    if not legado.is_file():
+        legado = database.BASE_DIR / "whatsapp_conversas.json"
+    _importar_historico(session_factory, legado)
+    return session_factory
+
+
+def _contato(db: Session, telefone: str, bsuid: str, conversa_id: str | None):
+    registro = None
+    if telefone:
+        registro = db.scalar(select(Conversa).where(Conversa.telefone == telefone))
+    if not registro and bsuid:
+        registro = db.scalar(select(Conversa).where(Conversa.bsuid == bsuid))
+    if not registro and conversa_id:
+        registro = db.get(Conversa, conversa_id)
+    return registro
+
+
+def registrar_mensagem(*, telefone="", bsuid="", conversa_id=None, nome="", texto, direcao,
+                       meta_id=None, instante=None, tipo="text"):
+    factory = sessoes()
+    for tentativa in range(2):
+        try:
+            with factory.begin() as db:
+                ja_registrada = db.scalar(select(Mensagem).where(Mensagem.meta_id == meta_id)) if meta_id else None
+                if ja_registrada:
+                    return ja_registrada.conversa_id, ja_registrada.id, False
+                conversa = _contato(db, telefone, bsuid, conversa_id)
+                if not conversa:
+                    identificador = telefone or bsuid
+                    conversa = Conversa(id=identificador, nome=(nome or telefone or "Contato do WhatsApp")[:255])
+                    db.add(conversa)
+                elif nome and conversa.nome in (conversa.id, conversa.telefone, "Contato do WhatsApp"):
+                    conversa.nome = nome[:255]
+                if telefone:
+                    conversa.telefone = telefone
+                if bsuid:
+                    conversa.bsuid = bsuid
+                db.flush()
+                mensagem = Mensagem(
+                    conversa_id=conversa.id, meta_id=meta_id, direcao=direcao, texto=texto, tipo=tipo,
+                    instante=int(time.time()) if instante is None else instante,
+                )
+                db.add(mensagem)
+                db.flush()
+                return conversa.id, mensagem.id, True
+        except IntegrityError:
+            if tentativa:
+                raise
+
+
+def registrar_entrega(meta_id: str, estado: str):
+    ordem = ORDEM_ENTREGA.get(estado)
+    if not meta_id or ordem is None:
+        return
+    factory = sessoes()
+    for tentativa in range(2):
+        try:
+            with factory.begin() as db:
+                entrega = db.get(Entrega, meta_id)
+                if entrega is None:
+                    db.add(Entrega(meta_id=meta_id, estado=estado, ordem=ordem))
+                else:
+                    db.query(Entrega).filter(Entrega.meta_id == meta_id, Entrega.ordem < ordem).update(
+                        {Entrega.estado: estado, Entrega.ordem: ordem}, synchronize_session=False
+                    )
+            return
+        except IntegrityError:
+            if tentativa:
+                raise
+
+
+def _mensagem_publica(mensagem: Mensagem, estado: str | None):
+    return {
+        "id": mensagem.id,
+        "meta_id": mensagem.meta_id,
+        "direcao": mensagem.direcao,
+        "tipo": mensagem.tipo,
+        "texto": mensagem.texto,
+        "instante": mensagem.instante,
+        "hora": mensagem.hora_legada or "",
+        "status": estado or ("accepted" if mensagem.direcao == "sent" and mensagem.meta_id
+                             and not mensagem.meta_id.startswith("legacy-") else None),
+    }
+
+
+def _consultar_conversas(conversa_id: str | None, resumo: bool):
+    ult_id = (select(Mensagem.id).where(Mensagem.conversa_id == Conversa.id)
+              .order_by(Mensagem.instante.desc(), Mensagem.id.desc()).limit(1).correlate(Conversa).scalar_subquery())
+    recebido = Mensagem.conversa_id == Conversa.id, Mensagem.direcao == "received"
+    ult_recebida = (select(func.max(Mensagem.instante)).where(*recebido)
+                    .correlate(Conversa).scalar_subquery())
+    novas = (select(func.count(Mensagem.id)).where(*recebido, Mensagem.id > Conversa.lida_ate)
+             .correlate(Conversa).scalar_subquery())
+    query = (select(Conversa, Mensagem, novas, ult_recebida)
+             .outerjoin(Mensagem, Mensagem.id == ult_id)
+             .order_by(Mensagem.instante.desc(), Mensagem.id.desc()))
+    if conversa_id is not None:
+        query = query.where(Conversa.id == conversa_id)
+    with sessoes()() as db:
+        registros = db.execute(query).all()
+        mensagens = {}
+        if not resumo and registros:
+            ids = [conversa.id for conversa, *_ in registros]
+            historico = (select(Mensagem, Entrega.estado).outerjoin(Entrega, Entrega.meta_id == Mensagem.meta_id)
+                         .where(Mensagem.conversa_id.in_(ids)).order_by(Mensagem.instante, Mensagem.id))
+            for mensagem, estado in db.execute(historico):
+                mensagens.setdefault(mensagem.conversa_id, []).append(_mensagem_publica(mensagem, estado))
+        agora = int(time.time())
+        resultado = []
+        for conversa, ultima, nao_lidas, recebida in registros:
+            expira = recebida + 86400 if recebida else 0
+            dado = {
+                "id": conversa.id, "nome": conversa.nome, "telefone": conversa.telefone or "",
+                "bsuid": conversa.bsuid or "", "ia_pausada": conversa.ia_pausada,
+                "nao_lidas": nao_lidas, "janela_24h": expira > agora, "janela_expira_em": expira,
+                "ultima_mensagem": ultima.texto if ultima else "",
+                "ultima_direcao": ultima.direcao if ultima else None,
+                "ultimo_id": ultima.id if ultima else None,
+                "instante": ultima.instante if ultima else 0,
+                "hora": (ultima.hora_legada or "") if ultima else "",
+            }
+            if not resumo:
+                dado["mensagens"] = mensagens.get(conversa.id, [])
+            resultado.append(dado)
+        return resultado
+
+
+def listar_conversas(resumo=False):
+    return _consultar_conversas(None, resumo)
+
+
+def obter_conversa(conversa_id: str):
+    registros = _consultar_conversas(conversa_id, False)
+    return registros[0] if registros else None
+
+
+def marcar_como_lida(conversa_id: str, mensagem_id: int):
+    with sessoes().begin() as db:
+        mensagem = db.get(Mensagem, mensagem_id)
+        if not mensagem or mensagem.conversa_id != conversa_id:
+            return
+        db.query(Conversa).filter(Conversa.id == conversa_id, Conversa.lida_ate < mensagem_id).update(
+            {Conversa.lida_ate: mensagem_id}, synchronize_session=False
+        )
+
+
+def pausar_ia(conversa_id: str, pausada: bool):
+    with sessoes().begin() as db:
+        conversa = db.get(Conversa, conversa_id)
+        if not conversa:
+            return False
+        conversa.ia_pausada = pausada
+        return True
+
+
+def ler_preferencia(chave: str) -> dict:
+    with sessoes()() as db:
+        dado = db.get(Preferencia, chave)
+        return json.loads(dado.valor) if dado else {}
+
+
+def salvar_preferencia(chave: str, valor: dict):
+    with sessoes().begin() as db:
+        db.merge(Preferencia(chave=chave, valor=json.dumps(valor, ensure_ascii=False)))

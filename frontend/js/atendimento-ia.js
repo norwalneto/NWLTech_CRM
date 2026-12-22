@@ -10,7 +10,8 @@ function cabecalhosAdmin(chave = iaAdmin) {
     if (destino.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(destino.hostname)) {
         throw new Error("Use uma URL HTTPS para enviar credenciais ao backend.");
     }
-    return { Authorization: `Bearer ${chave}` };
+    const nomeCabecalho = API_NO_MESMO_DOMINIO ? "X-CRM-Admin-Authorization" : "Authorization";
+    return { [nomeCabecalho]: `Bearer ${chave}` };
 }
 
 function fecharSessaoIA() {

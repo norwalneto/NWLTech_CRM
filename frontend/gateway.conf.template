@@ -1,0 +1,53 @@
+map $http_sec_fetch_site $crm_cross_origin {
+    default 1;
+    "" 0;
+    none 0;
+    same-origin 0;
+}
+
+map "$http_origin|$http_host" $crm_allowed_origin {
+    default 0;
+    "~^\|" 1;
+    "~^https?://([^|]+)\|\1$" 1;
+}
+
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    auth_basic "NWL Tech CRM";
+    auth_basic_user_file /etc/nginx/crm.htpasswd;
+    add_header Cache-Control "no-store" always;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=15s;
+    set $crm_backend "${CRM_BACKEND_URL}";
+
+    proxy_http_version 1.1;
+    proxy_set_header Authorization $http_x_crm_admin_authorization;
+    proxy_set_header X-CRM-Admin-Authorization "";
+    proxy_hide_header Access-Control-Allow-Origin;
+    proxy_hide_header Access-Control-Allow-Credentials;
+    proxy_redirect off;
+
+    location = /healthz {
+        auth_basic off;
+        access_log off;
+        return 200 'ok';
+    }
+
+    location = /backend-status {
+        proxy_pass $crm_backend/;
+    }
+
+    location ^~ /api/ {
+        if ($crm_cross_origin) { return 403; }
+        if ($crm_allowed_origin = 0) { return 403; }
+        proxy_pass $crm_backend;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

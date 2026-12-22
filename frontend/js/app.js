@@ -1,6 +1,10 @@
-// URL padrão do backend
-const URL_PADRAO_BACKEND = "https://nwltechcrm-production.up.railway.app";
-let API_URL = localStorage.getItem("nwl_backend_url") || URL_PADRAO_BACKEND;
+const API_NO_MESMO_DOMINIO = window.NWL_CRM_SAME_ORIGIN === true;
+const URL_PADRAO_BACKEND = API_NO_MESMO_DOMINIO
+    ? window.location.origin
+    : "https://nwltechcrm-production.up.railway.app";
+let API_URL = API_NO_MESMO_DOMINIO
+    ? URL_PADRAO_BACKEND
+    : localStorage.getItem("nwl_backend_url") || URL_PADRAO_BACKEND;
 let LEADS_CACHE = [];
 let clienteSelecionadoId = "";
 const clientesViewport = window.matchMedia("(max-width: 767px)");
@@ -59,8 +63,14 @@ function siteInformado(lead) {
 }
 
 function aplicarUrlNoInput() {
-    document.getElementById("config-backend-url").value = API_URL;
-    document.getElementById("config-webhook-url").value = `${API_URL}/webhook`;
+    const backendInput = document.getElementById("config-backend-url");
+    backendInput.value = API_URL;
+    backendInput.readOnly = API_NO_MESMO_DOMINIO;
+    document.getElementById("config-salvar-url").classList.toggle("hidden", API_NO_MESMO_DOMINIO);
+
+    const webhookInput = document.getElementById("config-webhook-url");
+    webhookInput.value = API_NO_MESMO_DOMINIO ? "" : `${API_URL}/webhook`;
+    webhookInput.placeholder = API_NO_MESMO_DOMINIO ? "Webhook público ainda não configurado" : "";
     carregarConfiguracoesMetaSalvas();
 }
 
@@ -85,7 +95,7 @@ async function verificarConexao() {
     const dot = document.getElementById("status-dot");
     const label = document.getElementById("status-text");
     try {
-        const dados = await apiCRM("/");
+        const dados = await apiCRM(API_NO_MESMO_DOMINIO ? "/backend-status" : "/");
         dot.className = "dot online";
         label.textContent = dados.banco_railway_conectado ? "Online" : "Online · Armazenamento local";
         carregarLeads();
@@ -96,6 +106,8 @@ async function verificarConexao() {
 }
 
 function salvarConfiguracoes() {
+    if (API_NO_MESMO_DOMINIO) return;
+
     const input = document.getElementById("config-backend-url");
     let url = input.value.trim() || URL_PADRAO_BACKEND;
     if (!/^https?:\/\//i.test(url)) url = "https://" + url;
@@ -475,15 +487,10 @@ function salvarNovoLeadManual() {
         observacoes: document.getElementById("novo-lead-obs")?.value.trim() || ""
     };
 
-    fetch(`${API_URL}/api/leads`, {
+    apiCRM("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
-    })
-    .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `Erro HTTP ${res.status}`);
-        return data;
     })
     .then(data => {
         fecharModalNovoLead();

@@ -1,0 +1,11 @@
+#!/bin/sh
+
+if [ -n "${CRM_BACKEND_URL:-}" ]; then
+    : "${CRM_LOGIN_PASSWORD:?CRM_LOGIN_PASSWORD is required for the private API gateway}"
+    printf '%s\n' "$CRM_LOGIN_PASSWORD" | htpasswd -n -i -B -C 10 admin > /etc/nginx/crm.htpasswd
+    chown root:nginx /etc/nginx/crm.htpasswd
+    chmod 640 /etc/nginx/crm.htpasswd
+
+    export NGINX_ENVSUBST_TEMPLATE_DIR=/etc/nginx/crm-templates
+    printf '%s\n' 'window.NWL_CRM_SAME_ORIGIN = true;' > /usr/share/nginx/html/js/deployment.js
+fi

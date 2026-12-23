@@ -26,6 +26,13 @@ class DemonstracaoTests(unittest.TestCase):
         return self.cliente.post(prefixo + "/api/auth/login", headers=MUTACAO,
                                  json={"email": usuario, "senha": senha})
 
+    def _cadastrar_e_entrar(self, usuario):
+        dados = {"usuario": usuario, "senha": SENHA_TESTE}
+        cadastro = self.cliente.post("/revisao/api/auth/registrar", headers=MUTACAO, json=dados)
+        self.assertEqual(cadastro.status_code, 201, cadastro.text)
+        acesso = self.cliente.post("/revisao/api/auth/login", headers=MUTACAO, json=dados)
+        self.assertEqual(acesso.status_code, 200, acesso.text)
+
     def test_conta_sem_email_acessa_so_os_recursos_da_demonstracao(self):
         from autenticacao import COOKIE, COOKIE_DEMONSTRACAO
 
@@ -42,8 +49,9 @@ class DemonstracaoTests(unittest.TestCase):
 
         self.assertEqual(self.cliente.get("/revisao/api/whatsapp/conversas").json()["conversas"], [])
         self.assertEqual(self.cliente.post("/revisao/api/buscar", headers=MUTACAO, json={}).status_code, 404)
-        self.assertEqual(self.cliente.get("/revisao/api/leads").status_code, 404)
-        self.assertEqual(self.cliente.get("/revisao/api/whatsapp/config").status_code, 404)
+        self.assertEqual(self.cliente.get("/revisao/api/leads").json(), {"total": 0, "leads": []})
+        self.assertEqual(self.cliente.get("/revisao/api/whatsapp/config").status_code, 200)
+        self.assertEqual(self.cliente.post("/revisao/api/whatsapp/config", headers=MUTACAO, json={}).status_code, 403)
         senha = self.cliente.post("/revisao/api/auth/senha", headers=MUTACAO,
                                   json={"senha_atual": SENHA_TESTE, "nova_senha": "outra-senha-ficticia"})
         self.assertEqual(senha.status_code, 403)
@@ -57,6 +65,65 @@ class DemonstracaoTests(unittest.TestCase):
         self.assertEqual(self.cliente.post("/revisao/api/auth/sair", headers=MUTACAO).status_code, 204)
         self.assertEqual(self.cliente.get("/revisao/api/auth/sessao").status_code, 401)
         self.assertEqual(self.cliente.get("/api/auth/sessao").status_code, 200)
+
+    def test_leads_de_revisao_sao_privados_entre_contas_e_producao(self):
+        leads = "/revisao/api/leads"
+        self.assertEqual(self.cliente.get(leads).status_code, 401)
+        self.assertEqual(self._entrar("", EMAIL_ADMIN, SENHA_ADMIN).status_code, 200)
+        producao = self.cliente.post("/api/leads", headers=MUTACAO, json={"nome": "Cliente da operação"})
+        cliente_producao = producao.json()["leads"][0]
+
+        self._cadastrar_e_entrar("teste.pipeline")
+        self.assertEqual(self.cliente.get(leads).json()["total"], 0)
+        cadastro = self.cliente.post(leads, headers=MUTACAO, json={"nome": "Cliente da demonstração"})
+        self.assertEqual(cadastro.status_code, 200, cadastro.text)
+        lead = cadastro.json()["leads"][0]
+        rota = f"{leads}/{lead['id']}"
+        alteracao = self.cliente.put(rota, headers=MUTACAO, json={"cidade": "Recife", "nome": "Projeto de teste"})
+        self.assertEqual(alteracao.json()["lead"]["nome"], "Projeto de teste")
+        self.assertEqual(alteracao.json()["lead"]["cidade"], "Recife")
+        fase = self.cliente.patch(rota, headers=MUTACAO, json={"status_kanban": "FECHADO"})
+        self.assertEqual(fase.json()["lead"]["status_kanban"], "FECHADO")
+        self.assertEqual(self.cliente.get(leads, params={"status": "FECHADO"}).json()["total"], 1)
+        csv = self.cliente.get(leads + "/exportar/csv").text
+        self.assertIn("Projeto de teste", csv)
+        self.assertNotIn(cliente_producao["nome"], csv)
+        self.assertEqual(self.cliente.delete(f"{leads}/{cliente_producao['id']}", headers=MUTACAO).status_code, 404)
+
+        self._cadastrar_e_entrar("outro.revisor")
+        self.assertEqual(self.cliente.get(leads).json()["total"], 0)
+        self.assertEqual(self.cliente.patch(rota, headers=MUTACAO, json={"status_kanban": "NOVO"}).status_code, 404)
+        self.assertEqual(self.cliente.delete(rota, headers=MUTACAO).status_code, 404)
+        self.assertEqual(self.cliente.delete(leads + "/limpar-sem-telefone", headers=MUTACAO).json()["removidos"], 0)
+        self.cliente.post("/revisao/api/auth/login", headers=MUTACAO,
+                          json={"usuario": "teste.pipeline", "senha": SENHA_TESTE})
+        self.assertEqual(self.cliente.delete(rota, headers=MUTACAO).json()["leads"], [])
+        self.assertEqual(self.cliente.get("/api/leads").json()["leads"], [cliente_producao])
+
+    def test_ia_da_demonstracao_usa_ajustes_e_chave_da_conta(self):
+        config = "/revisao/api/ia/config"
+        simulador = "/revisao/api/ia/testar"
+        chave = "sk-ficticia-conta-revisao-1234"
+        self.assertEqual(self.cliente.get(config).status_code, 401)
+        self._cadastrar_e_entrar("teste.ia")
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-ficticia-producao-1234"}):
+            self.assertFalse(self.cliente.get(config).json()["chave_configurada"])
+            self.assertEqual(self.cliente.post(simulador, headers=MUTACAO,
+                                               json={"mensagem": "Olá"}).status_code, 409)
+            ajuste = {"modelo": "gpt-5-mini", "instrucoes": "Instrução de teste", "chave_api": chave}
+            retorno = self.cliente.put(config, headers=MUTACAO, json=ajuste)
+            self.assertEqual(retorno.status_code, 200, retorno.text)
+            self.assertTrue(retorno.json()["chave_configurada"])
+            self.assertNotIn(chave, retorno.text)
+            with patch("atendimento_ia.sugerir_resposta", return_value={"resposta": "Exemplo", "transferir": False}) as sugerir:
+                resposta = self.cliente.post(simulador, headers=MUTACAO, json={"mensagem": "Olá"})
+                self.assertEqual(resposta.json()["resposta"], "Exemplo")
+                self.assertEqual(sugerir.call_args.args[1], chave)
+            self.assertEqual(self.cliente.put(config, headers=MUTACAO, json={"automatica": True}).status_code, 403)
+            self._cadastrar_e_entrar("outra.ia")
+            outra_conta = self.cliente.get(config).json()
+            self.assertNotEqual(outra_conta["instrucoes"], ajuste["instrucoes"])
+            self.assertFalse(outra_conta["chave_configurada"])
 
     def test_cadastro_com_usuario_e_senha_funciona_sem_smtp(self):
         rota = "/revisao/api/auth/registrar"

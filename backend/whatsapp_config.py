@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 import chat_store
-from autenticacao import exigir_admin, limitar
+from autenticacao import exigir_admin, exigir_sessao, limitar
 from database import BASE_DIR, modo_revisao
 from segredos import chave_credenciais
 
-router = APIRouter(prefix="/api/whatsapp", dependencies=[Depends(exigir_admin)])
+router = APIRouter(prefix="/api/whatsapp", dependencies=[Depends(exigir_sessao)])
 PREFERENCIA = "whatsapp_meta"
 SEGREDOS = ("verify_token", "access_token", "app_secret")
 CAMPOS = ("phone_number_id", "waba_id", *SEGREDOS)
@@ -84,7 +84,7 @@ def obter_config_whatsapp():
     return _config_publica()
 
 
-@router.post("/config")
+@router.post("/config", dependencies=[Depends(exigir_admin)])
 def salvar_config_whatsapp(req: ConfigWhatsAppRequest):
     valores = {campo: getattr(req, campo) for campo in CAMPOS if getattr(req, campo) is not None}
     if any(_ambiente(campo) for campo in valores):

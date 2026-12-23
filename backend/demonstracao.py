@@ -12,10 +12,12 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.schema import CreateSchema
 
+import atendimento_ia
 import autenticacao
 import chat_store
 import database
 import whatsapp
+import whatsapp_config
 from cadastro import VALIDADE_REVISOR, cadastro_revisao_permitido
 
 logger = logging.getLogger(__name__)
@@ -76,10 +78,11 @@ def _provisionar_conta(sessoes, senha_hash):
 
 
 class Demonstracao:
-    def __init__(self, exception_handlers):
+    def __init__(self, exception_handlers, leads_router):
         self.sessoes = None
         self.api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, exception_handlers=exception_handlers)
-        for router in (autenticacao.router, whatsapp.router, whatsapp.webhook_router):
+        for router in (autenticacao.router, leads_router, atendimento_ia.router, whatsapp.router,
+                       whatsapp.webhook_router, whatsapp_config.router):
             self.api.include_router(router)
         self.api.add_api_route("/api/auth/opcoes", self.opcoes)
         self.api.add_api_route("/api/auth/registrar", registrar, methods=["POST"], status_code=201,
@@ -97,6 +100,7 @@ class Demonstracao:
         try:
             engine = create_engine(_url_do_banco(), pool_pre_ping=True)
             chat_store.ChatBase.metadata.create_all(engine)
+            database.BaseRevisao.metadata.create_all(engine)
             sessoes = sessionmaker(engine, expire_on_commit=False)
             _provisionar_conta(sessoes, senha_hash)
         except (SQLAlchemyError, ValueError, RuntimeError) as exc:

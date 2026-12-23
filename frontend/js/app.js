@@ -79,14 +79,14 @@ async function verificarConexao() {
 }
 
 function mudarAba(abaId, elemento = document.getElementById(abaId === "chat" ? "nav-whatsapp" : `nav-${abaId}`)) {
-    if (!contaCRM || (contaCRM.papel !== "admin" && !["chat", "config"].includes(abaId))) return;
-    if (abaId === "buscador" && !contaCRM.pode_buscar) return;
+    const aba = document.getElementById(`tab-${abaId}`);
+    if (!contaCRM || !aba || aba.hidden) return;
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
     document.querySelectorAll(".nav-item, .painel-entrada").forEach(el => {
         el.classList.remove("active");
         el.removeAttribute("aria-current");
     });
-    document.getElementById(`tab-${abaId}`)?.classList.add("active");
+    aba.classList.add("active");
     elemento?.classList.add("active");
     elemento?.setAttribute("aria-current", "page");
 
@@ -102,6 +102,7 @@ function mudarAba(abaId, elemento = document.getElementById(abaId === "chat" ? "
 
 // Buscador (Estado + Cidade opcional)
 function executarBusca() {
+    if (!contaCRM?.pode_buscar) return;
     const nichoInput = document.getElementById("busca-nicho");
     const estadoInput = document.getElementById("busca-estado");
     const cidadeInput = document.getElementById("busca-cidade");
@@ -154,7 +155,6 @@ function executarBusca() {
 
 // Buscar leads do backend e atualizar Kanban + Clientes
 function carregarLeads() {
-    if (contaCRM?.papel !== "admin") return;
     apiCRM("/api/leads")
         .then(data => atualizarLeadsNaTela(Array.isArray(data.leads) ? data.leads : []))
         .catch(err => {
@@ -649,9 +649,9 @@ async function iniciarCRM() {
     }
     mostrarFeedback("crm-erro-inicial");
     const admin = contaCRM.papel === "admin";
-    document.body.dataset.papel = contaCRM.papel;
-    document.querySelectorAll("[data-admin]").forEach(el => { el.hidden = !admin; });
+    document.querySelectorAll("[data-admin]").forEach(el => { if (!admin) el.hidden = true; });
     document.querySelectorAll("[data-buscador]").forEach(el => { el.hidden = !contaCRM.pode_buscar; });
+    document.querySelectorAll("[data-revisao]").forEach(el => { el.hidden = !contaCRM.revisao; });
     document.getElementById("conta-email").textContent = contaCRM.email;
     document.getElementById("conta-papel").textContent = admin ? "Administração" : "Conta de revisão";
     document.getElementById("conta-alterar-senha").hidden = paginaDemonstracao && contaCRM.email === "admin";
@@ -666,7 +666,7 @@ async function iniciarCRM() {
         localStorage.removeItem("nwl_meta_config");
         localStorage.removeItem("nwl_backend_url");
     } catch {}
-    mudarAba(admin ? "painel" : "chat");
+    mudarAba("painel");
     verificarConexao();
 }
 

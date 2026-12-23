@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/atendimento.css">
     <link rel="stylesheet" href="css/vidro.css">
+    <link rel="stylesheet" href="css/painel.css?v=20261223-3">
     <!-- FontAwesome para ícones modernos -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -17,17 +18,88 @@
         <div class="logo-area">
             <span class="brand-nwl">NWL</span><span class="brand-tech">TECH</span>
         </div>
-        <div class="connection-status">
-            <span id="status-dot" class="dot offline"></span>
-            <span id="status-text">Conectando...</span>
+        <div class="app-header-tools">
+            <button type="button" id="nav-painel" class="painel-entrada active" aria-current="page"
+                aria-controls="tab-painel" onclick="mudarAba('painel', this)">
+                <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
+                <span>Painel</span>
+            </button>
+            <div class="connection-status">
+                <span id="status-dot" class="dot offline"></span>
+                <span id="status-text">Conectando...</span>
+            </div>
         </div>
     </header>
 
     <!-- Conteúdo Principal (Abas) -->
     <main class="app-container">
 
+        <section id="tab-painel" class="tab-content crm-painel active" aria-labelledby="painel-titulo">
+            <header class="painel-cabecalho">
+                <h1 id="painel-titulo">Visão geral</h1>
+                <div class="painel-acoes">
+                    <button type="button" class="btn-sm" onclick="mudarAba('buscador')">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar leads
+                    </button>
+                    <button type="button" class="btn-primary" onclick="abrirModalNovoLead()">
+                        <i class="fa-solid fa-plus" aria-hidden="true"></i> Novo cliente
+                    </button>
+                </div>
+            </header>
+
+            <div class="painel-indicadores" aria-label="Indicadores do CRM">
+                <div class="painel-indicador">
+                    <span class="painel-indicador-rotulo">
+                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Leads cadastrados
+                    </span>
+                    <strong id="painel-total">—</strong>
+                </div>
+                <div class="painel-indicador">
+                    <span class="painel-indicador-rotulo">
+                        <i class="fa-solid fa-bars-progress" aria-hidden="true"></i> Em andamento
+                    </span>
+                    <strong id="painel-andamento">—</strong>
+                </div>
+                <div class="painel-indicador painel-indicador-fechado">
+                    <span class="painel-indicador-rotulo">
+                        <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Leads fechados
+                    </span>
+                    <strong id="painel-fechados">—</strong>
+                </div>
+                <div class="painel-indicador">
+                    <span class="painel-indicador-rotulo">
+                        <i class="fa-solid fa-percent" aria-hidden="true"></i> Taxa de fechamento
+                    </span>
+                    <strong id="painel-taxa" title="Leads fechados sobre o total cadastrado">—</strong>
+                </div>
+            </div>
+
+            <p id="painel-feedback" class="painel-feedback" role="status">Carregando os leads…</p>
+
+            <div class="painel-area">
+                <section class="painel-bloco" aria-labelledby="painel-funil-titulo">
+                    <header class="painel-bloco-cabecalho">
+                        <h2 id="painel-funil-titulo">Leads por etapa</h2>
+                        <button type="button" class="btn-sm" onclick="mudarAba('kanban')">
+                            Ver Kanban <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </button>
+                    </header>
+                    <ul id="painel-funil" class="painel-funil"></ul>
+                </section>
+                <section class="painel-bloco" aria-labelledby="painel-lista-titulo">
+                    <header class="painel-bloco-cabecalho">
+                        <h2 id="painel-lista-titulo">Fechados</h2>
+                        <button type="button" class="btn-sm" onclick="mudarAba('clientes')">
+                            Ver clientes <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </button>
+                    </header>
+                    <ul id="painel-lista-fechados" class="painel-lista-fechados"></ul>
+                </section>
+            </div>
+        </section>
+
         <!-- ABA 1: BUSCADOR -->
-        <section id="tab-buscador" class="tab-content active">
+        <section id="tab-buscador" class="tab-content">
             <h2><i class="fa-solid fa-magnifying-glass"></i> Buscador de Leads</h2>
             <p class="subtitle">Minere estabelecimentos via Google Maps direto para o seu CRM.</p>
             
@@ -585,15 +657,15 @@
 
     <!-- Navegação Inferior Fixa (Mobile) -->
     <nav class="bottom-nav">
-        <button class="nav-item active" onclick="mudarAba('buscador', this)">
+        <button id="nav-buscador" class="nav-item" onclick="mudarAba('buscador', this)">
             <i class="fa-solid fa-magnifying-glass"></i>
             <span>Buscador</span>
         </button>
-        <button class="nav-item" onclick="mudarAba('kanban', this)">
+        <button id="nav-kanban" class="nav-item" onclick="mudarAba('kanban', this)">
             <i class="fa-solid fa-columns"></i>
             <span>Kanban</span>
         </button>
-        <button class="nav-item" onclick="mudarAba('clientes', this)">
+        <button id="nav-clientes" class="nav-item" onclick="mudarAba('clientes', this)">
             <i class="fa-solid fa-address-book"></i>
             <span>Clientes</span>
         </button>
@@ -612,7 +684,7 @@
     </nav>
 
     <script src="js/deployment.js?v=20261223-2" defer></script>
-    <script src="js/app.js?v=20261223-2" defer></script>
+    <script src="js/app.js?v=20261223-3" defer></script>
     <script src="js/whatsapp.js?v=20261223-2" defer></script>
     <script src="js/atendimento-ia.js?v=20261223-2" defer></script>
 </body>

@@ -102,6 +102,7 @@ async function verificarConexao() {
     } catch {
         dot.className = "dot offline";
         label.textContent = "Backend indisponível";
+        mostrarFeedback("painel-feedback", "Não foi possível consultar os leads.", "erro");
     }
 }
 
@@ -168,13 +169,17 @@ async function salvarConfiguracoesMeta() {
     }
 }
 
-function mudarAba(abaId, elemento) {
+function mudarAba(abaId, elemento = document.getElementById(`nav-${abaId}`)) {
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
-    document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
+    document.querySelectorAll(".nav-item, .painel-entrada").forEach(el => {
+        el.classList.remove("active");
+        el.removeAttribute("aria-current");
+    });
     document.getElementById(`tab-${abaId}`)?.classList.add("active");
     elemento?.classList.add("active");
+    elemento?.setAttribute("aria-current", "page");
 
-    if (abaId === "kanban" || abaId === "clientes") carregarLeads();
+    if (["painel", "kanban", "clientes"].includes(abaId)) carregarLeads();
     if (abaId === "config") aplicarUrlNoInput();
     if (abaId === "chat") {
         carregarTemplatesMeta();
@@ -236,10 +241,7 @@ function executarBusca() {
             }
 
             if (Array.isArray(data.leads) && data.leads.length > 0) {
-                LEADS_CACHE = data.leads;
-                renderizarKanban(LEADS_CACHE);
-                renderizarClientes(LEADS_CACHE);
-                atualizarBuscasDeContatos();
+                atualizarLeadsNaTela(data.leads);
             } else {
                 carregarLeads();
             }
@@ -261,14 +263,71 @@ function carregarLeads() {
             if (!res.ok) throw new Error(data.detail || `Erro HTTP ${res.status}`);
             return data;
         })
-        .then(data => {
-            const leads = Array.isArray(data.leads) ? data.leads : [];
-            LEADS_CACHE = leads;
-            renderizarKanban(leads);
-            renderizarClientes(leads);
-            atualizarBuscasDeContatos();
-        })
-        .catch(err => console.error("Erro ao carregar leads:", err));
+        .then(data => atualizarLeadsNaTela(Array.isArray(data.leads) ? data.leads : []))
+        .catch(err => {
+            mostrarFeedback("painel-feedback", "Não foi possível atualizar os leads.", "erro");
+            console.error("Erro ao carregar leads:", err);
+        });
+}
+
+function atualizarLeadsNaTela(leads) {
+    LEADS_CACHE = leads;
+    renderizarPainel(leads);
+    renderizarKanban(leads);
+    renderizarClientes(leads);
+    atualizarBuscasDeContatos();
+}
+
+function renderizarPainel(leads) {
+    if (!document.getElementById("tab-painel")) return;
+
+    const etapas = {
+        NOVO: "Novos",
+        PENDENTE: "Pendentes",
+        CONTATO: "Em contato",
+        FECHADO: "Fechados",
+    };
+    const contagem = { NOVO: 0, PENDENTE: 0, CONTATO: 0, FECHADO: 0 };
+    const fechados = [];
+    for (const lead of leads) {
+        const status = String(lead.status_kanban || "NOVO").trim().toUpperCase();
+        contagem[Object.hasOwn(etapas, status) ? status : "NOVO"]++;
+        if (status === "FECHADO") fechados.push(lead);
+    }
+
+    const total = leads.length;
+    const taxa = total ? (fechados.length / total).toLocaleString("pt-BR", {
+        style: "percent",
+        maximumFractionDigits: 1,
+    }) : "—";
+    document.getElementById("painel-total").textContent = total.toLocaleString("pt-BR");
+    document.getElementById("painel-andamento").textContent = (total - fechados.length).toLocaleString("pt-BR");
+    document.getElementById("painel-fechados").textContent = fechados.length.toLocaleString("pt-BR");
+    document.getElementById("painel-taxa").textContent = taxa;
+
+    document.getElementById("painel-funil").innerHTML = Object.entries(etapas).map(([etapa, titulo]) => {
+        const quantidade = contagem[etapa];
+        const proporcao = total ? (quantidade / total) * 100 : 0;
+        return `<li class="painel-etapa" data-etapa="${etapa}">
+            <div class="painel-etapa-rotulo">
+                <span>${titulo}</span> <strong>${quantidade.toLocaleString("pt-BR")}</strong>
+            </div>
+            <span class="painel-etapa-trilho" aria-hidden="true"><span style="width: ${proporcao}%"></span></span>
+        </li>`;
+    }).join("");
+
+    document.getElementById("painel-lista-fechados").innerHTML = fechados.slice(0, 4).map(lead => {
+        const nome = lead.nome || "Sem nome";
+        const detalhes = [lead.cidade, lead.nicho].filter(Boolean).join(" · ");
+        return `<li class="painel-fechado">
+            <span class="cliente-avatar" aria-hidden="true">${escaparHtml(obterIniciais(nome))}</span>
+            <div>
+                <strong>${escaparHtml(nome)}</strong>
+                ${detalhes ? `<small>${escaparHtml(detalhes)}</small>` : ""}
+            </div>
+        </li>`;
+    }).join("") || '<li class="painel-vazio">Nenhum lead fechado ainda.</li>';
+    mostrarFeedback("painel-feedback");
 }
 
 // Desenhar os cards nas colunas do Kanban
@@ -495,10 +554,7 @@ function salvarNovoLeadManual() {
     .then(data => {
         fecharModalNovoLead();
         if (Array.isArray(data.leads)) {
-            LEADS_CACHE = data.leads;
-            renderizarKanban(LEADS_CACHE);
-            renderizarClientes(LEADS_CACHE);
-            atualizarBuscasDeContatos();
+            atualizarLeadsNaTela(data.leads);
         } else {
             carregarLeads();
         }

@@ -1,0 +1,372 @@
+.app-header-tools {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.painel-entrada {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    width: auto;
+    min-height: 40px;
+    padding: 0 11px;
+    border: 1px solid var(--vidro-luz);
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    color: var(--text-main);
+    font-size: .79rem;
+}
+
+.painel-entrada.active,
+.painel-entrada:hover {
+    border-color: color-mix(in srgb, var(--accent-green) 36%, var(--border-color));
+    background: color-mix(in srgb, var(--accent-green) 10%, var(--bg-secondary));
+    color: var(--accent-green);
+}
+
+.painel-entrada:focus-visible,
+.crm-painel button:focus-visible {
+    outline: 2px solid var(--accent-green);
+    outline-offset: 3px;
+}
+
+.crm-painel {
+    --painel-contorno: color-mix(in srgb, var(--text-main) 16%, transparent);
+    --painel-secundario: #b3bfd1;
+    --painel-sombra: 0 14px 32px rgba(5, 9, 18, .32);
+}
+
+.crm-painel.active {
+    display: grid;
+    gap: 18px;
+}
+
+.painel-cabecalho,
+.painel-indicador,
+.painel-bloco {
+    border: 1px solid var(--painel-contorno);
+    border-radius: 19px;
+    background-color: var(--bg-secondary);
+    background-image: linear-gradient(145deg, var(--vidro-luz), transparent 56%);
+    box-shadow: inset 0 1px 0 rgba(240, 246, 252, .08), var(--painel-sombra);
+}
+
+.painel-cabecalho {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    gap: 22px;
+    min-height: 146px;
+    padding: clamp(20px, 4vw, 38px);
+    background-image:
+        radial-gradient(ellipse at 86% -12%, rgba(0, 255, 136, .17), transparent 61%),
+        linear-gradient(130deg, var(--bg-card), var(--bg-secondary) 71%);
+}
+
+.painel-cabecalho::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: -144px;
+    right: -107px;
+    width: 570px;
+    height: 245px;
+    border: 1px solid rgba(240, 246, 252, .18);
+    border-radius: 50%;
+    background: linear-gradient(175deg, transparent 50%, rgba(240, 246, 252, .09));
+    box-shadow: 0 24px 48px rgba(0, 255, 136, .06);
+    transform: rotate(-19deg);
+    pointer-events: none;
+}
+
+.painel-cabecalho h1 {
+    font-size: clamp(1.95rem, 4vw, 3.1rem);
+    letter-spacing: -.052em;
+    line-height: 1.08;
+}
+
+.painel-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.painel-acoes button,
+.painel-bloco-cabecalho button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: auto;
+    min-height: 43px;
+    padding: 0 13px;
+    font-size: .83rem;
+    white-space: nowrap;
+}
+
+.painel-acoes .btn-sm,
+.painel-bloco-cabecalho .btn-sm {
+    border-color: var(--painel-contorno);
+    background-color: color-mix(in srgb, var(--bg-primary) 62%, var(--bg-card));
+}
+
+.painel-acoes .btn-sm:hover,
+.painel-bloco-cabecalho .btn-sm:hover {
+    background-color: var(--bg-card);
+    border-color: var(--text-muted);
+}
+
+.painel-indicadores,
+.painel-area {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+}
+
+.painel-indicador {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    min-height: 104px;
+    padding: 16px;
+}
+
+.painel-indicador-rotulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--painel-secundario);
+    font-size: .82rem;
+    line-height: 1.25;
+}
+
+.painel-indicador-rotulo i {
+    display: inline-grid;
+    flex: 0 0 25px;
+    place-items: center;
+    height: 25px;
+    border: 1px solid var(--vidro-luz);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: .72rem;
+}
+
+.painel-indicador strong {
+    font-size: clamp(1.7rem, 3vw, 2.35rem);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.04em;
+    line-height: 1;
+}
+
+.painel-indicador-fechado {
+    background-image: linear-gradient(150deg, rgba(0, 255, 136, .1), transparent 70%);
+}
+
+.painel-indicador-fechado strong,
+.painel-indicador-fechado i {
+    color: var(--accent-green);
+}
+
+.painel-feedback {
+    padding: 10px 13px;
+    color: var(--painel-secundario);
+    font-size: .85rem;
+}
+
+.painel-feedback[data-tipo="erro"] {
+    border: 1px solid color-mix(in srgb, var(--danger) 42%, var(--border-color));
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    color: #ffc6c3;
+}
+
+.painel-area {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: stretch;
+}
+
+.painel-bloco {
+    min-width: 0;
+    padding: 19px;
+    background-image: linear-gradient(155deg, rgba(240, 246, 252, .06), transparent 56%);
+}
+
+.painel-bloco-cabecalho {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.painel-bloco-cabecalho h2 {
+    margin: 0;
+    font-size: 1.18rem;
+}
+
+.painel-funil,
+.painel-lista-fechados {
+    display: grid;
+    gap: 13px;
+    list-style: none;
+}
+
+.painel-etapa {
+    --painel-etapa-cor: #95b4e4;
+    padding: 0 0 3px;
+}
+
+.painel-etapa[data-etapa="PENDENTE"] { --painel-etapa-cor: #e4bd7e; }
+.painel-etapa[data-etapa="CONTATO"] { --painel-etapa-cor: #72d6c8; }
+.painel-etapa[data-etapa="FECHADO"] { --painel-etapa-cor: var(--accent-green); }
+
+.painel-etapa-rotulo {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 7px;
+    color: var(--painel-secundario);
+    font-size: .87rem;
+}
+
+.painel-etapa-rotulo strong {
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+.painel-etapa-rotulo span::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background-color: var(--painel-etapa-cor);
+    vertical-align: 1px;
+}
+
+.painel-etapa-trilho {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--bg-primary) 86%, var(--bg-card));
+}
+
+.painel-etapa-trilho > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background-color: var(--painel-etapa-cor);
+    background-image: linear-gradient(90deg, rgba(11, 15, 25, .24), transparent);
+}
+
+.painel-fechado {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border: 1px solid var(--vidro-luz);
+    border-radius: 11px;
+    background-color: color-mix(in srgb, var(--bg-card) 64%, var(--bg-secondary));
+}
+
+.painel-fechado .cliente-avatar {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+}
+
+.painel-fechado strong,
+.painel-fechado small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.painel-fechado strong { font-size: .9rem; }
+.painel-fechado small { margin-top: 3px; color: var(--painel-secundario); font-size: .79rem; }
+
+.painel-vazio {
+    padding: 15px 12px;
+    border: 1px dashed var(--painel-contorno);
+    border-radius: 11px;
+    color: var(--painel-secundario);
+    font-size: .86rem;
+}
+
+@media (min-width: 768px) {
+    .painel-indicadores {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 767px) {
+    .app-header-tools {
+        gap: 7px;
+    }
+
+    .painel-entrada {
+        min-height: 40px;
+        padding: 0 8px;
+    }
+
+    .app-header-tools .connection-status {
+        min-width: 0;
+        white-space: normal;
+        line-height: 1.2;
+    }
+
+    .crm-painel.active {
+        gap: 13px;
+    }
+
+    .painel-cabecalho {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 16px;
+        min-height: 0;
+    }
+
+    .painel-acoes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .painel-acoes button {
+        width: 100%;
+        min-height: 44px;
+        padding-inline: 6px;
+    }
+
+    .painel-indicadores,
+    .painel-area {
+        gap: 9px;
+    }
+
+    .painel-area {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .painel-indicador {
+        min-height: 99px;
+        padding: 12px;
+    }
+
+    .painel-indicador-rotulo {
+        gap: 6px;
+    }
+
+    .painel-bloco {
+        padding: 15px;
+    }
+}

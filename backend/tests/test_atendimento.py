@@ -101,6 +101,41 @@ class AtendimentoCRMTests(unittest.TestCase):
         self.assertEqual(len(conversa["mensagens"]), 1)
         self.assertEqual(conversa["mensagens"][0]["status"], "read")
 
+    def test_celular_br_preserva_numero_autorizado_e_conversa(self):
+        completo, wa_id = "5581977770005", "558177770005"
+        resposta_meta = resposta_http(200, {"messages": [{"id": "br-envio"}], "contacts": [{"wa_id": wa_id}]})
+        with patch("whatsapp.requests.post", return_value=resposta_meta) as meta:
+            envio = self.client.post("/api/whatsapp/enviar-template", json={"telefone": "+" + completo})
+        self.assertEqual(envio.status_code, 200, envio.text)
+        self.assertEqual(meta.call_args.kwargs["json"]["to"], completo)
+        conversa_id = envio.json()["conversa"]["id"]
+        self.assertEqual(envio.json()["conversa"]["telefone"], completo)
+        self.assertEqual(self.receber_texto(wa_id, "br-recebido", "Oi").status_code, 200)
+        with patch("whatsapp.requests.post", return_value=resposta_http(200, {"messages": [{"id": "br-resposta"}], "contacts": [{"wa_id": wa_id}]})) as meta:
+            resposta = self.client.post("/api/whatsapp/enviar", json={"conversa_id": conversa_id, "mensagem": "Olá"})
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        self.assertEqual(meta.call_args.kwargs["json"]["to"], completo)
+        self.assertEqual(resposta.json()["conversa"]["telefone"], completo)
+        self.assertEqual(len(resposta.json()["conversa"]["mensagens"]), 3)
+        self.assertEqual(sum(c["telefone"] in (completo, wa_id) for c in self.client.get("/api/whatsapp/conversas").json()["conversas"]), 1)
+
+    def test_conversa_antiga_recupera_numero_do_lead_e_mantem_historico(self):
+        completo, wa_id = "5581977770006", "558177770006"
+        self.assertEqual(self.receber_texto(wa_id, "br-antigo", "Mensagem anterior").status_code, 200)
+        with patch("whatsapp.listar_leads", return_value=[{"telefone": "+55 (81) 97777-0006"}]), \
+                patch("whatsapp.requests.post", return_value=resposta_http(200, {"messages": [{"id": "br-corrigido"}], "contacts": [{"wa_id": wa_id}]})) as meta:
+            resposta = self.client.post("/api/whatsapp/enviar", json={"conversa_id": wa_id, "mensagem": "Resposta"})
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        self.assertEqual(meta.call_args.kwargs["json"]["to"], completo)
+        conversa = resposta.json()["conversa"]
+        self.assertEqual(conversa["id"], wa_id)
+        self.assertEqual(conversa["telefone"], completo)
+        self.assertEqual([m["texto"] for m in conversa["mensagens"]], ["Mensagem anterior", "Resposta"])
+        self.assertEqual(self.receber_texto(wa_id, "br-antigo-2").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/whatsapp/conversas/{wa_id}").json()["conversa"]["telefone"], completo)
+        self.assertEqual(self.store.variante_celular_br("558132210001"), "")
+        self.assertEqual(self.store.variante_celular_br("15551234567"), "")
+
     def test_contato_sem_numero_visivel_pode_receber_resposta(self):
         bsuid = "BR.123456789"
         self.assertEqual(self.webhook({"messages": [{

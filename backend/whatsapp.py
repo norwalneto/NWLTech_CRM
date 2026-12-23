@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 import atendimento_ia
 import chat_store
 from autenticacao import selecionar_conta, limitar, usuario_ativo, Usuario, ID_REVISOR_DEMONSTRACAO
-from database import modo_revisao
+from database import modo_revisao, listar_leads
 from whatsapp_config import carregar_config_meta, graph_versao, segredo_webhook
 
 router = APIRouter(dependencies=[Depends(selecionar_conta)])
@@ -95,6 +95,8 @@ def _post_meta(pedido: dict, cfg: dict):
         erro = dados.get("error") or {}
         if erro.get("code") == 190:
             raise HTTPException(400, "A Meta recusou o token do WhatsApp. Confira a configuração do backend.")
+        if erro.get("code") == 131030:
+            raise HTTPException(400, "A Meta não autorizou este destinatário de teste. Confira o número completo na lista de destinatários autorizados da Meta.")
         if erro.get("code") == 131047:
             raise HTTPException(400, "A janela de 24 horas expirou. Use um modelo aprovado para iniciar a conversa.")
         raise HTTPException(400, f"Erro da Meta: {erro.get('message') or 'envio recusado'}")
@@ -105,13 +107,34 @@ def _post_meta(pedido: dict, cfg: dict):
     return dados, meta_id
 
 
+def _telefone_para_envio(telefone, informado):
+    # O WA ID retornado pela Meta pode vir sem o 9; só usamos a versão longa
+    # quando ela foi informada pelo usuário ou existe na agenda da própria conta.
+    alternativo = chat_store.variante_celular_br(telefone)
+    if not alternativo or len(alternativo) <= len(telefone):
+        return telefone
+    if informado == alternativo:
+        return informado
+    if _canal_compartilhado():
+        return alternativo if alternativo in destinatarios_revisao() else telefone
+    for lead in listar_leads(revisor_id=chat_store.conta_whatsapp.get()):
+        numero = lead.get("telefone") or ""
+        if not numero:
+            link = re.match(r"^https?://wa\.me/(\d+)(?:[/?#]|$)", lead.get("whatsapp_link") or "", re.I)
+            numero = "+" + link.group(1) if link else ""
+        if chat_store.telefone_internacional(numero) == alternativo:
+            return alternativo
+    return telefone
+
+
 def _enviar(destino: DestinoWhatsApp, conteudo: dict, texto: str):
     cfg = carregar_config_meta()
     if not cfg["access_token"] or not cfg["phone_number_id"]:
         raise HTTPException(400, "Configure o token e o ID do número do WhatsApp no backend.")
 
     conversa = chat_store.obter_conversa(destino.conversa_id) if destino.conversa_id else None
-    telefone = (conversa or {}).get("telefone") or chat_store.telefone_internacional(destino.telefone)
+    informado = chat_store.telefone_internacional(destino.telefone)
+    telefone = _telefone_para_envio((conversa or {}).get("telefone") or informado, informado)
     bsuid = (conversa or {}).get("bsuid", "")
     if not telefone and not bsuid:
         raise HTTPException(422, "Selecione um contato ou digite um telefone com DDD.")
@@ -126,7 +149,7 @@ def _enviar(destino: DestinoWhatsApp, conteudo: dict, texto: str):
 
     contatos = dados.get("contacts") or []
     confirmado = contatos[0] if contatos else {}
-    telefone = confirmado.get("wa_id") or telefone
+    telefone = chat_store.preservar_celular_completo(telefone, str(confirmado.get("wa_id") or ""))
     bsuid = confirmado.get("user_id") or bsuid
     conversa_id, _, _ = chat_store.registrar_mensagem(
         telefone=telefone, bsuid=bsuid, conversa_id=destino.conversa_id,
@@ -230,7 +253,7 @@ def _processar_payload(payload: dict):
             for msg in valor.get("messages") or []:
                 telefone, bsuid = msg.get("from") or "", msg.get("from_user_id") or ""
                 meta_id = msg.get("id")
-                if destinos is not None and chat_store.telefone_internacional("+" + telefone) not in destinos:
+                if destinos is not None and not any(chat_store.telefones_equivalentes(telefone, d) for d in destinos):
                     continue
                 if not meta_id or not (telefone or bsuid):
                     continue

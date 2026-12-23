@@ -29,6 +29,16 @@ function numeroWhatsApp(valor) {
     return digitos.length >= 8 && digitos.length <= 15 ? digitos : "";
 }
 
+function varianteCelularBR(numero) {
+    if (/^55[1-9][1-9][6-9]\d{7}$/.test(numero)) return numero.slice(0, 4) + "9" + numero.slice(4);
+    if (/^55[1-9][1-9]9[6-9]\d{7}$/.test(numero)) return numero.slice(0, 4) + numero.slice(5);
+    return "";
+}
+
+function telefonesEquivalentes(a, b) {
+    return Boolean(a && b && (a === b || varianteCelularBR(a) === b));
+}
+
 function exibirTelefone(valor) {
     const digitos = normalizarTelefone(valor);
     if (!digitos) return "";
@@ -92,7 +102,7 @@ async function carregarConversasWhatsApp() {
         if (wa.revisao !== revisao) return;
         wa.conversas = dados.conversas || [];
         for (const [id, rascunho] of wa.rascunhos) {
-            const confirmada = wa.conversas.find(conv => conv.id === id || conv.telefone === rascunho.telefone);
+            const confirmada = wa.conversas.find(conv => conv.id === id || telefonesEquivalentes(conv.telefone, rascunho.telefone));
             if (!confirmada) continue;
             wa.rascunhos.delete(id);
             if (wa.ativa?.id === id) {
@@ -219,7 +229,7 @@ function renderizarConversaAtiva(rolar = false) {
     if (!conv) return;
     document.getElementById("wa-thread-avatar").textContent = obterIniciais(conv.nome);
     document.getElementById("wa-chat-contato-nome").textContent = conv.nome;
-    document.getElementById("wa-chat-contato-info").textContent = exibirTelefone(conv.telefone) || "Contato do WhatsApp";
+    document.getElementById("wa-chat-contato-info").textContent = exibirTelefone(telefoneCompletoConversa(conv)) || "Contato do WhatsApp";
     const indicador = document.getElementById("wa-janela-badge");
     indicador.textContent = conv.janela_24h ? "Janela aberta" : "Use um modelo";
     indicador.dataset.aberta = String(Boolean(conv.janela_24h));
@@ -265,6 +275,15 @@ function alternarBuscaHistorico() {
     } else campo.focus();
 }
 
+function telefoneCompletoConversa(conv) {
+    const numero = conv.telefone || "";
+    const alternativa = varianteCelularBR(numero);
+    if (alternativa.length > numero.length && LEADS_CACHE.some(lead => numeroWhatsApp(telefoneDoLead(lead)) === alternativa)) {
+        return alternativa;
+    }
+    return numero;
+}
+
 function contatosDoCRM() {
     const contatos = new Map();
     for (const lead of LEADS_CACHE) {
@@ -275,10 +294,16 @@ function contatosDoCRM() {
         });
     }
     for (const conversa of [...atendimentoWhatsApp.rascunhos.values(), ...atendimentoWhatsApp.conversas]) {
-        const chave = conversa.telefone || conversa.id;
+        const numero = conversa.telefone;
+        const alternativa = varianteCelularBR(numero || "");
+        const chave = numero && contatos.has(numero) ? numero :
+            alternativa && contatos.has(alternativa) ? alternativa : numero || conversa.id;
+        const anterior = contatos.get(chave);
+        const telefone = anterior && numero && telefonesEquivalentes(numeroWhatsApp(anterior.telefone), numero)
+            && numeroWhatsApp(anterior.telefone).length >= numero.length ? anterior.telefone : numero ? "+" + numero : "";
         contatos.set(chave, {
-            telefone: conversa.telefone ? "+" + conversa.telefone : "", conversaId: conversa.id,
-            nome: contatos.get(chave)?.nome || conversa.nome, detalhe: contatos.get(chave)?.detalhe,
+            telefone, conversaId: conversa.id,
+            nome: anterior?.nome || conversa.nome, detalhe: anterior?.detalhe,
         });
     }
     return [...contatos.values()];
@@ -297,7 +322,7 @@ function opcoesDeContato(termo, somenteNovos = false) {
         .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     const contatos = somenteNovos ? correspondencias.filter(contato => !contato.conversaId) : correspondencias;
     const numero = numeroDaBusca(termo);
-    const manual = numero && !correspondencias.some(contato => numeroWhatsApp(contato.telefone) === numero)
+    const manual = numero && !correspondencias.some(contato => telefonesEquivalentes(numeroWhatsApp(contato.telefone), numero))
         ? { telefone: "+" + numero, manual: true }
         : null;
     return { contatos: contatos.slice(0, 40), manual, maisResultados: contatos.length > 40 };
@@ -428,7 +453,7 @@ function escolherContatoWhatsApp(contato, modo) {
 function iniciarConversaComLead(nome, telefone, id) {
     const wa = atendimentoWhatsApp;
     const numero = numeroWhatsApp(telefone);
-    let conv = wa.conversas.find(c => c.id === id || (numero && c.telefone === numero));
+    let conv = wa.conversas.find(c => c.id === id || telefonesEquivalentes(c.telefone, numero));
     if (!conv && !numero) return;
     if (!conv) {
         conv = wa.rascunhos.get(numero) || { id: numero, nome: nome?.trim() || exibirTelefone(numero),
@@ -545,7 +570,7 @@ async function enviarMensagemConversaAtiva() {
     const mensagem = input.value.trim();
     if (!conv || !mensagem) return;
     const conversa = await enviarWhatsApp({ ativo: true, conversaId: !wa.rascunhos.has(conv.id) && conv.id,
-        telefone: conv.telefone ? "+" + conv.telefone : "", nome: conv.nome, mensagem, feedback: "wa-chat-feedback" });
+        telefone: conv.telefone ? "+" + telefoneCompletoConversa(conv) : "", nome: conv.nome, mensagem, feedback: "wa-chat-feedback" });
     if (conversa) {
         if (wa.mensagensDigitadas.get(conv.id)?.trim() === mensagem) wa.mensagensDigitadas.delete(conv.id);
         if (wa.ativa?.id === conversa.id && input.value.trim() === mensagem) input.value = "";
@@ -561,7 +586,7 @@ async function enviarTemplateNaConversa() {
         return;
     }
     const retorno = await enviarWhatsApp({ ativo: true, conversaId: !wa.rascunhos.has(conv.id) && conv.id,
-        telefone: conv.telefone ? "+" + conv.telefone : "", nome: conv.nome, modelo, feedback: "wa-chat-feedback" });
+        telefone: conv.telefone ? "+" + telefoneCompletoConversa(conv) : "", nome: conv.nome, modelo, feedback: "wa-chat-feedback" });
     if (retorno && wa.ativa?.id === retorno.id) document.getElementById("wa-templates-drawer").hidden = true;
 }
 

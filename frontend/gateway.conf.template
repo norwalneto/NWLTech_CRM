@@ -80,6 +80,43 @@ server {
         proxy_pass $crm_backend;
     }
 
+    location = /revisao {
+        return 308 /revisao/;
+    }
+
+    location = /revisao/login {
+        try_files /login.html =404;
+    }
+
+    location = /revisao/ {
+        auth_request /_sessao_demonstracao;
+        error_page 401 = @entrar_demonstracao;
+        try_files /index.html =404;
+    }
+
+    location @entrar_demonstracao {
+        return 303 /revisao/login;
+    }
+
+    location = /_sessao_demonstracao {
+        internal;
+        proxy_pass $crm_backend/revisao/api/auth/sessao;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization "";
+    }
+
+    location = /revisao/webhook {
+        access_log off;
+        client_max_body_size 3m;
+        proxy_pass $crm_backend;
+    }
+
+    location ^~ /revisao/api/ {
+        if ($crm_allowed_origin = 0) { return 403; }
+        proxy_pass $crm_backend;
+    }
+
     location ~ ^/(css|js|webfonts)/ {
         try_files $uri =404;
     }

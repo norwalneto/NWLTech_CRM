@@ -9,7 +9,7 @@ async function apiCRM(caminho, opcoes) {
     } catch (erro) {
         if (erro.status === 401) {
             document.getElementById("crm-app").hidden = true;
-            window.location.replace("/login?expirada=1");
+            window.location.replace(urlCRM("/login?expirada=1"));
         }
         throw erro;
     }
@@ -556,7 +556,7 @@ async function sairCRM(botao) {
     try {
         await apiCRM("/api/auth/sair", { method: "POST" });
         document.getElementById("crm-app").hidden = true;
-        location.replace("/login");
+        location.replace(urlCRM("/login"));
     } catch {
         mostrarFeedback("sessao-feedback", "Não foi possível encerrar a sessão. Tente novamente.", "erro");
         botao.disabled = false;
@@ -652,6 +652,7 @@ async function iniciarCRM() {
     document.querySelectorAll("[data-admin]").forEach(el => { el.hidden = !admin; });
     document.getElementById("conta-email").textContent = contaCRM.email;
     document.getElementById("conta-papel").textContent = admin ? "Administração" : "Conta de revisão";
+    document.getElementById("conta-alterar-senha").hidden = paginaDemonstracao;
     raiz.hidden = false;
     try {
         localStorage.removeItem("nwl_meta_config");

@@ -10,6 +10,15 @@ let emailConfirmacao = "";
 let liberadoEm = 0;
 let emEnvio = false;
 
+if (paginaDemonstracao) {
+    document.querySelector('label[for="login-email"]').textContent = "Usuário";
+    const usuario = campo("login-email");
+    usuario.type = "text";
+    usuario.placeholder = "Usuário de teste";
+    usuario.autocapitalize = "none";
+    usuario.spellcheck = false;
+}
+
 function feedback(texto = "", tipo = "") {
     retorno.textContent = texto;
     retorno.dataset.tipo = tipo;
@@ -37,9 +46,9 @@ function mostrar(etapa, focar = true) {
     campo("voltar-login").hidden = !login.hidden;
     campo("acesso-titulo").textContent = login.hidden
         ? validar.hidden ? primeiraEtapa[finalidade] : "Confirme seu e-mail"
-        : "Entre no CRM";
+        : paginaDemonstracao ? "Entre na demonstração" : "Entre no CRM";
     campo("acesso-descricao").textContent = !login.hidden
-        ? "Use seu e-mail e senha para continuar."
+        ? paginaDemonstracao ? "Use o usuário e a senha de teste." : "Use seu e-mail e senha para continuar."
         : validar.hidden
             ? "Informe o endereço em que você pode receber o código."
             : "Confira sua caixa de entrada e a pasta de spam.";
@@ -85,7 +94,7 @@ login.addEventListener("submit", evento => {
             email: campo("login-email").value.trim(), senha: campo("login-senha").value,
         }));
         limparSenhas();
-        window.location.replace("/");
+        window.location.replace(urlCRM("/"));
     });
 });
 
@@ -153,6 +162,7 @@ campo("voltar-login").addEventListener("click", () => {
     mostrar("entrar");
 });
 
+if (paginaDemonstracao) mostrar("entrar", false);
 if (new URLSearchParams(window.location.search).has("expirada")) feedback("Sua sessão terminou. Entre novamente.");
 chamarCRM("/api/auth/opcoes").then(dados => {
     opcoes = dados;

@@ -10,6 +10,12 @@ Para cadastrar credenciais na interface ou habilitar códigos por e-mail, manten
 
 Ao publicar numa instalação que usava a senha compartilhada do gateway, configure a conta administrativa antes de publicar a nova versão do frontend. Para aproveitar a senha anterior em uma migração, configure `CRM_ADMIN_EMAIL` e adicione temporariamente `CRM_ADMIN_BOOTSTRAP_PASSWORD` no backend como referência à senha anterior do frontend. O CRM usa esse valor apenas na criação do administrador e grava o hash no banco. Publique frontend e backend da mesma revisão. Em testes locais por HTTP, defina `CRM_LOCAL_HTTP=1` no backend e use endereços de loopback. No Railway, use o domínio HTTPS.
 
+## Acesso temporário para o App Review
+
+Configure `CRM_REVIEW_DEMO_PASSWORD_HASH` no backend com o hash gerado por `python backend/contas.py gerar-hash`. O caminho `/revisao/login` usa o usuário `admin` com permissões de revisor. A conta vale por 14 dias a partir da criação ou da troca desse hash.
+
+Com MySQL, o backend usa o banco `nwl_crm_revisao_meta` no mesmo servidor. Uma instalação com banco de revisão próprio pode indicar sua URL em `CRM_REVIEW_DATABASE_URL`. Preencha as variáveis `CRM_REVIEW_WHATSAPP_*` com os dados da conta de teste e `CRM_REVIEW_RECIPIENTS` com os números autorizados. Na Meta, use o callback `/revisao/webhook` no domínio público do frontend.
+
 ## Conversas do WhatsApp
 
 Os ajustes podem ser feitos em **Ajustes → WhatsApp Business** ou nas variáveis `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_VERIFY_TOKEN` e `WHATSAPP_APP_SECRET` do backend. A URL que recebe os eventos é o domínio público do frontend seguido de `/webhook`. Assine o campo `messages` na conta do WhatsApp que contém o número. A aba **WhatsApp → Conversas** consulta o histórico a cada quatro segundos enquanto está visível.

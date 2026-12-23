@@ -1,7 +1,13 @@
+const paginaDemonstracao = window.location.pathname.startsWith("/revisao/");
+
+function urlCRM(caminho) {
+    return paginaDemonstracao ? "/revisao" + caminho : caminho;
+}
+
 async function chamarCRM(caminho, { method = "GET", headers, ...opcoes } = {}) {
     const cabecalhos = new Headers(headers);
     if (!["GET", "HEAD", "OPTIONS"].includes(method)) cabecalhos.set("X-CRM-Request", "1");
-    const resposta = await fetch(caminho, {
+    const resposta = await fetch(urlCRM(caminho), {
         ...opcoes, method, headers: cabecalhos, cache: "no-store", credentials: "same-origin",
     });
     const dados = resposta.status === 204 ? {} : await resposta.json().catch(() => null);

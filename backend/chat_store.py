@@ -106,6 +106,25 @@ def telefone_internacional(valor: str) -> str:
     return digitos if 8 <= len(digitos) <= 15 else ""
 
 
+def variante_celular_br(telefone: str) -> str:
+    """Outra representação do mesmo celular brasileiro (WA ID sem o nono dígito).
+    Não modifica fixos, números internacionais ou prefixos não reconhecidos.
+    """
+    if re.fullmatch(r"55[1-9][1-9][6-9][0-9]{7}", telefone or ""):
+        return telefone[:4] + "9" + telefone[4:]
+    if re.fullmatch(r"55[1-9][1-9]9[6-9][0-9]{7}", telefone or ""):
+        return telefone[:4] + telefone[5:]
+    return ""
+
+
+def telefones_equivalentes(a: str, b: str) -> bool:
+    return bool(a and b and (a == b or variante_celular_br(a) == b))
+
+
+def preservar_celular_completo(a: str, b: str) -> str:
+    return max((a, b), key=len) if telefones_equivalentes(a, b) else b or a
+
+
 def _importar_historico(session_factory, caminho: Path):
     if not caminho.is_file():
         return
@@ -193,6 +212,10 @@ def _contato(db: Session, telefone: str, bsuid: str, conversa_id: str | None):
     registro = None
     if telefone:
         registro = db.scalar(consulta.where(conversa.telefone == telefone))
+    if not registro and telefone:
+        alternativo = variante_celular_br(telefone)
+        if alternativo:
+            registro = db.scalar(consulta.where(conversa.telefone == alternativo))
     if not registro and bsuid:
         registro = db.scalar(consulta.where(conversa.bsuid == bsuid))
     if not registro and conversa_id:
@@ -218,7 +241,7 @@ def registrar_mensagem(*, telefone="", bsuid="", conversa_id=None, nome="", text
                 elif nome and conversa.nome in (conversa.id, conversa.telefone, "Contato do WhatsApp"):
                     conversa.nome = nome[:255]
                 if telefone:
-                    conversa.telefone = telefone
+                    conversa.telefone = preservar_celular_completo(conversa.telefone or "", telefone)
                 if bsuid:
                     conversa.bsuid = bsuid
                 db.flush()

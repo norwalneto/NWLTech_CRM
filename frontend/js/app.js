@@ -95,7 +95,8 @@ function mudarAba(abaId, elemento = document.getElementById(abaId === "chat" ? "
     if (abaId === "ia") abrirAjustesIA();
     if (abaId === "chat") {
         if (!iaConfig) abrirAjustesIA();
-        carregarTemplatesMeta();
+        if (atendimentoWhatsApp.modo === "modelos") carregarCatalogoModelos();
+        else carregarTemplatesMeta();
         carregarConversasWhatsApp();
     }
     ajustarSincronizacaoWhatsApp();
@@ -588,6 +589,7 @@ function vincularAcoesCRM() {
         "lista-conversas": () => voltarParaListaConversas(),
         "buscar-historico": () => alternarBuscaHistorico(),
         "mostrar-modelos": () => alternarGavetaTemplates(),
+        "atualizar-modelos": () => carregarCatalogoModelos(),
         "enviar-modelo": () => enviarTemplateNaConversa(),
         "pedir-rascunho": () => pedirRascunhoIA(),
         "pausar-ia": () => alternarPausaIA(),
@@ -615,6 +617,7 @@ function vincularAcoesCRM() {
         mensagem: () => guardarRascunhoWhatsApp(),
         destino: () => buscarDestinoEnvio(),
         "modelo-chat": () => atualizarPreviewTemplateChat(),
+        "filtrar-modelos": () => renderizarCatalogoModelos(),
         "tipo-envio": () => alternarTipoEnvio(),
         "nome-modelo": (_, input) => { input.value = input.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"); },
         "atalho-conversa": atalhoEnvioWhatsApp,

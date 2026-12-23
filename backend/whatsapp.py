@@ -377,19 +377,24 @@ def criar_template_whatsapp(req: CriarTemplateWhatsAppRequest):
     }
 
     try:
-        response = requests.post(url, json=payload, headers=headers, timeout=15)
+        response = requests.post(url, json=payload, headers=headers, timeout=15, allow_redirects=False)
         resposta_meta = response.json()
 
         if response.status_code not in (200, 201):
             erro_msg = resposta_meta.get("error", {}).get("message", "Erro desconhecido ao criar template na Meta")
-            raise HTTPException(status_code=400, detail=f"Erro Meta Template: {erro_msg}")
+            raise HTTPException(status_code=400, detail=f"Erro Meta Template: {str(erro_msg).replace(token, '[oculto]')}")
 
+        if not resposta_meta.get("id"):
+            raise HTTPException(502, "A Meta não confirmou a criação do modelo. Atualize a lista antes de tentar novamente.")
+        status_meta = str(resposta_meta.get("status") or "UNKNOWN").upper()
+        categoria_meta = resposta_meta.get("category") or req.categoria
         return {
             "sucesso": True,
-            "id_meta": resposta_meta.get("id"),
-            "status_meta": resposta_meta.get("status", "PENDING"),
-            "categoria_meta": resposta_meta.get("category", req.categoria),
-            "resposta_meta": resposta_meta,
+            "id_meta": resposta_meta["id"],
+            "status_meta": status_meta,
+            "categoria_meta": categoria_meta,
+            "template": {"id": resposta_meta["id"], "name": nome_limpo, "language": payload["language"],
+                         "category": categoria_meta, "status": status_meta, "corpo": req.corpo.strip()},
         }
     except HTTPException:
         raise
@@ -417,52 +422,49 @@ def listar_templates_whatsapp(
     headers = {
         "Authorization": f"Bearer {token}",
     }
-    params = {
-        "limit": 100,
-    }
-
+    params = {"limit": 100, "fields": "id,name,language,category,status,components"}
+    templates_formatados = []
+    vistos = set()
+    completa = False
     try:
-        response = requests.get(url, headers=headers, params=params, timeout=15)
-        resposta_meta = response.json()
-
-        if response.status_code not in (200, 201):
-            erro_msg = resposta_meta.get("error", {}).get("message", "Erro desconhecido ao buscar templates na Meta")
-            raise HTTPException(status_code=400, detail=f"Erro Meta Templates: {erro_msg}")
-
-        templates_brutos = resposta_meta.get("data") or []
-        templates_formatados = []
-
-        for item in templates_brutos:
-            status_item = str(item.get("status") or "").upper()
-            if apenas_aprovados and status_item != "APPROVED":
-                continue
-            if status and status_item != status.strip().upper():
-                continue
-
-            corpo_texto = ""
-            for comp in item.get("components") or []:
-                if str(comp.get("type") or "").upper() == "BODY":
-                    corpo_texto = comp.get("text") or ""
-                    break
-
-            templates_formatados.append({
-                "id": item.get("id"),
-                "name": item.get("name"),
-                "language": item.get("language"),
-                "category": item.get("category"),
-                "status": status_item,
-                "corpo": corpo_texto,
-            })
-
-        aprovados = [t for t in templates_formatados if t.get("status") == "APPROVED"]
-
+        for _ in range(10):
+            response = requests.get(url, headers=headers, params=params, timeout=(4, 10), allow_redirects=False)
+            resposta_meta = response.json()
+            if not response.ok:
+                erro_msg = str((resposta_meta.get("error") or {}).get("message") or "Consulta recusada pela Meta")
+                raise HTTPException(400, f"Erro Meta Templates: {erro_msg.replace(token, '[oculto]')}")
+            if not isinstance(resposta_meta.get("data"), list):
+                raise HTTPException(502, "A Meta não confirmou a lista de modelos.")
+            for item in resposta_meta["data"]:
+                status_item = str(item.get("status") or "UNKNOWN").upper()
+                if apenas_aprovados and status_item != "APPROVED":
+                    continue
+                if status and status_item != status.strip().upper():
+                    continue
+                chave = (item.get("name"), item.get("language"))
+                if chave in vistos:
+                    continue
+                vistos.add(chave)
+                corpo = next((comp.get("text") or "" for comp in item.get("components") or []
+                              if str(comp.get("type") or "").upper() == "BODY"), "")
+                templates_formatados.append({
+                    "id": item.get("id"), "name": item.get("name"), "language": item.get("language"),
+                    "category": item.get("category"), "status": status_item, "corpo": corpo,
+                })
+            pagina = resposta_meta.get("paging") or {}
+            depois = (pagina.get("cursors") or {}).get("after")
+            if not pagina.get("next"):
+                completa = True
+                break
+            if not depois:
+                break
+            params["after"] = depois
         return {
-            "sucesso": True,
-            "total": len(templates_formatados),
+            "sucesso": True, "total": len(templates_formatados), "completa": completa,
             "templates": templates_formatados,
-            "aprovados": aprovados,
+            "aprovados": [t for t in templates_formatados if t["status"] == "APPROVED"],
         }
     except HTTPException:
         raise
     except (requests.RequestException, ValueError) as exc:
-        raise HTTPException(502, "Não foi possível consultar a Graph API da Meta.") from exc
+        raise HTTPException(502, "Não foi possível consultar os modelos na Meta.") from exc

@@ -117,9 +117,10 @@ async function criarModeloMeta(form) {
             nome, corpo, categoria: document.getElementById("tpl-categoria").value,
             idioma: document.getElementById("tpl-idioma").value,
         }));
-        mostrarFeedback("tpl-resultado-msg", `Modelo ${nome} enviado. Status na Meta: ${dados.status_meta}.`, "sucesso");
+        mostrarFeedback("tpl-resultado-msg", `Modelo ${nome} enviado. Status na Meta: ${rotuloStatusModelo(dados.status_meta)} (${dados.status_meta}).`, "sucesso");
         form.reset();
-        carregarTemplatesMeta();
+        await carregarCatalogoModelos(dados.template);
+        document.getElementById("tpl-catalog-title").scrollIntoView({block: "start", behavior: "smooth"});
     } catch (erro) {
         mostrarFeedback("tpl-resultado-msg", erro.message, "erro");
     } finally {

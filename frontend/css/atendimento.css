@@ -710,3 +710,36 @@ body:has(.crm-inbox.active) .bottom-nav {
         padding-inline: 5px;
     }
 }
+
+/* Modelos: gestão da WABA sem acessar as credenciais. */
+.template-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    padding-bottom: 18px;
+}
+.template-layout .form-card { min-width: 0; margin: 0; }
+.template-heading, .template-item-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.template-heading h3, .template-create h3 { margin: 0 0 5px; }
+.template-filters { display:grid; grid-template-columns:minmax(0, 1fr) minmax(120px, .7fr); gap: 8px; margin: 16px 0 10px; }
+.template-catalog input, .template-catalog select { min-width: 0; width: 100%; }
+.template-list { display:grid; gap: 9px; margin-top: 12px; }
+.template-item { border:1px solid var(--inbox-border); background: var(--inbox-panel); padding:14px; border-radius:13px; min-width:0; }
+.template-item strong { overflow-wrap:anywhere; color: #f3f6ff; }
+.template-status { font-size:.74rem; line-height:1.35; padding:4px 8px; border-radius:8px; background:#293246; color:#d3dcf0; border:1px solid #48536a; }
+.template-status[data-status="APPROVED"] { background:#10382e; color:#91efc6; border-color:#28654f; }
+.template-status[data-status="PENDING"] { background:#3e321d; color:#ffda91; border-color:#765b2d; }
+.template-status[data-status="REJECTED"], .template-status[data-status="DISABLED"] { background:#462831; color:#ffb6bd; border-color:#78404b; }
+.template-preview { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.86rem; line-height:1.55; color:var(--inbox-muted); margin-top:8px; }
+.template-create-form { margin-top:16px; }
+.template-create-form .input-row { flex-wrap:wrap; }
+.template-create-form .input-group { min-width:0; }
+.template-create-form textarea { resize:vertical; }
+@media (max-width: 760px) {
+    .template-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+    .template-create { grid-row:1; }
+    .template-filters { grid-template-columns:minmax(0,1fr); }
+}

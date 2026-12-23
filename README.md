@@ -8,7 +8,7 @@ O frontend Nginx usa `CRM_BACKEND_URL` para encaminhar as requisições para o F
 
 Para cadastrar credenciais na interface ou habilitar códigos por e-mail, mantenha uma chave `CRM_CREDENTIALS_KEY` no backend. O cadastro de revisores é oferecido no ambiente isolado. Consulte o [guia de configuração e App Review](docs/GUIA-APP-REVIEW-META.md) para SMTP, banco de demonstração, campos da Meta e gravação.
 
-Ao publicar numa instalação que usava a senha compartilhada do gateway, configure a conta administrativa antes de publicar a nova versão do frontend. Publique frontend e backend da mesma revisão. Em testes locais por HTTP, defina `CRM_LOCAL_HTTP=1` no backend e use endereços de loopback. No Railway, use o domínio HTTPS.
+Ao publicar numa instalação que usava a senha compartilhada do gateway, configure a conta administrativa antes de publicar a nova versão do frontend. Para aproveitar a senha anterior em uma migração, configure `CRM_ADMIN_EMAIL` e adicione temporariamente `CRM_ADMIN_BOOTSTRAP_PASSWORD` no backend como referência à senha anterior do frontend. O CRM usa esse valor apenas na criação do administrador e grava o hash no banco. Publique frontend e backend da mesma revisão. Em testes locais por HTTP, defina `CRM_LOCAL_HTTP=1` no backend e use endereços de loopback. No Railway, use o domínio HTTPS.
 
 ## Conversas do WhatsApp
 

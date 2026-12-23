@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -57,6 +57,32 @@ class AutenticacaoTests(unittest.TestCase):
         codigo = re.search(r"[0-9]{6}", mensagem.get_content()).group()
         self.assertNotIn(codigo, resposta.text)
         return codigo
+
+    def test_migracao_preserva_senha_inicial_e_exige_admin_para_publicar(self):
+        import autenticacao as auth
+
+        with self.store.sessoes().begin() as db:
+            db.execute(delete(auth.Usuario))
+        self.assertEqual(self.cliente.get("/readyz").status_code, 503)
+
+        senha_inicial = "senha-legada"
+        with patch.dict(os.environ, {
+            "CRM_ADMIN_PASSWORD_HASH": "",
+            "CRM_ADMIN_BOOTSTRAP_PASSWORD": senha_inicial,
+        }):
+            auth.inicializar_admin()
+        self.assertEqual(self.cliente.get("/readyz").status_code, 200)
+        self.assertEqual(self.login(senha=senha_inicial).status_code, 200)
+
+        with patch.dict(os.environ, {
+            "CRM_ADMIN_PASSWORD_HASH": "",
+            "CRM_ADMIN_BOOTSTRAP_PASSWORD": "senha-ignorada",
+        }):
+            auth.inicializar_admin()
+        self.assertEqual(self.login(senha="senha-ignorada").status_code, 401)
+        self.assertEqual(self.login(senha=senha_inicial).status_code, 200)
+        with self.store.sessoes()() as db:
+            self.assertTrue(db.get(auth.Usuario, "admin").senha_hash.startswith("$argon2id$"))
 
     def test_sessao_revogavel_opaca_e_mutacoes_com_origem(self):
         import autenticacao as auth

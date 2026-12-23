@@ -60,8 +60,6 @@
 .ajustes-conta-email { margin-top: 12px; }
 .ajustes-conta-email strong { display: block; overflow-wrap: anywhere; }
 .ajustes-conta-email span { color: var(--text-muted); font-size: .84rem; }
-.ajustes-sair { margin-top: 12px; }
-.ajustes-sair i { margin-right: 4px; }
 .ajustes-feedback-conta { margin-top: 10px; }
 
 body[data-papel="revisor"] .bottom-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }

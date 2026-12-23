@@ -120,15 +120,3 @@ async function mudarSenhaCRM(form) {
         botao.disabled = false;
     }
 }
-
-async function sairCRM(botao) {
-    botao.disabled = true;
-    try {
-        await apiCRM("/api/auth/sair", { method: "POST" });
-        document.getElementById("crm-app").hidden = true;
-        location.replace("/login");
-    } catch (erro) {
-        mostrarFeedback("conta-feedback", erro.message, "erro");
-        botao.disabled = false;
-    }
-}

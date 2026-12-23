@@ -104,6 +104,13 @@ def health_check():
     return {"status": "online"}
 
 
+@app.get("/readyz")
+def pronto_para_atender():
+    if not autenticacao.administrador_configurado():
+        raise HTTPException(503, "O acesso administrativo ainda precisa ser configurado.")
+    return {"status": "pronto"}
+
+
 @app.get("/api/status", dependencies=[Depends(autenticacao.exigir_sessao)])
 def status_crm():
     init_storage()

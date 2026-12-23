@@ -120,14 +120,22 @@ def conta_publica(usuario: Usuario):
     return {"email": usuario.email, "papel": usuario.papel, "revisao": modo_revisao()}
 
 
+def administrador_configurado() -> bool:
+    with chat_store.sessoes()() as db:
+        return db.get(Usuario, "admin") is not None
+
+
 def inicializar_admin():
     email = os.getenv("CRM_ADMIN_EMAIL", "").strip()
     senha_hash = os.getenv("CRM_ADMIN_PASSWORD_HASH", "").strip()
-    if not email and not senha_hash:
+    senha_legada = os.getenv("CRM_ADMIN_BOOTSTRAP_PASSWORD", "")
+    if not (email or senha_hash or senha_legada) or administrador_configurado():
         return
-    with chat_store.sessoes()() as db:
-        if db.get(Usuario, "admin"):
-            return
+    if not senha_hash and senha_legada:
+        if not 1 <= len(senha_legada) <= 128 or senha_legada.startswith("${{") or any(c in senha_legada for c in "\r\n"):
+            raise RuntimeError("A senha inicial do administrador não está disponível para a migração.")
+        with _vaga_argon2():
+            senha_hash = hasher.hash(senha_legada)
     if not senha_hash.startswith("$argon2id$"):
         raise RuntimeError("Configure CRM_ADMIN_PASSWORD_HASH com a ferramenta de contas do CRM.")
     email = email_normalizado(TypeAdapter(EmailStr).validate_python(email))

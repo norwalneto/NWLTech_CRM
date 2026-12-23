@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/atendimento.css">
     <link rel="stylesheet" href="css/vidro.css">
-    <link rel="stylesheet" href="css/painel.css?v=20261223-3">
+    <link rel="stylesheet" href="css/painel.css?v=20261223-5">
     <link rel="stylesheet" href="css/ajustes.css">
     <link rel="stylesheet" href="css/icones.css">
 </head>
@@ -21,7 +21,7 @@
             <span class="brand-nwl">NWL</span><span class="brand-tech">TECH</span>
         </div>
         <div class="app-header-tools">
-            <button type="button" id="nav-painel" data-admin class="painel-entrada active" aria-current="page"
+            <button type="button" id="nav-painel" data-admin class="painel-entrada active" aria-label="Painel" aria-current="page"
                 aria-controls="tab-painel" data-action="aba" data-aba="painel">
                 <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
                 <span>Painel</span>
@@ -30,6 +30,12 @@
                 <span id="status-dot" class="dot offline"></span>
                 <span id="status-text">Conectando...</span>
             </div>
+            <button type="button" id="sair-crm" class="painel-entrada sessao-sair" aria-label="Sair do CRM"
+                data-action="sair">
+                <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
+                <span>Sair</span>
+            </button>
+            <p id="sessao-feedback" class="sessao-feedback inbox-feedback" role="status" hidden></p>
         </div>
     </header>
 
@@ -565,7 +571,6 @@
                             <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Alterar senha</button></div>
                         </form>
                     </details>
-                    <button type="button" class="inbox-secondary ajustes-sair" data-action="sair"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sair do CRM</button>
                     <p id="conta-feedback" class="inbox-feedback ajustes-feedback-conta" role="status" hidden></p>
                 </section>
             </div>
@@ -707,9 +712,9 @@
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
     <script src="js/conta.js" defer></script>
-    <script src="js/app.js?v=20261223-4" defer></script>
+    <script src="js/app.js?v=20261223-5" defer></script>
     <script src="js/whatsapp.js?v=20261223-4" defer></script>
     <script src="js/atendimento-ia.js?v=20261223-4" defer></script>
-    <script src="js/ajustes.js" defer></script>
+    <script src="js/ajustes.js?v=20261223-5" defer></script>
 </body>
 </html>

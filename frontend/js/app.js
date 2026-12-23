@@ -549,9 +549,19 @@ function mudarStatusLead(leadId, novoStatus) {
     .catch(err => console.error("Erro ao atualizar status:", err));
 }
 
-// ==========================================
-// CRIAR MODELO DE MENSAGEM NA META (CONFIGURAÇÕES)
-// ==========================================
+async function sairCRM(botao) {
+    if (botao.disabled) return;
+    botao.disabled = true;
+    mostrarFeedback("sessao-feedback");
+    try {
+        await apiCRM("/api/auth/sair", { method: "POST" });
+        document.getElementById("crm-app").hidden = true;
+        location.replace("/login");
+    } catch {
+        mostrarFeedback("sessao-feedback", "Não foi possível encerrar a sessão. Tente novamente.", "erro");
+        botao.disabled = false;
+    }
+}
 
 function vincularAcoesCRM() {
     const cliques = {

@@ -34,7 +34,7 @@ server {
 
     location = /healthz {
         access_log off;
-        return 200 'ok';
+        proxy_pass $crm_backend/readyz;
     }
 
     location = /login {

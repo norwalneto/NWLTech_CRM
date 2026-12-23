@@ -136,6 +136,38 @@ class AtendimentoCRMTests(unittest.TestCase):
         self.assertEqual(self.store.variante_celular_br("558132210001"), "")
         self.assertEqual(self.store.variante_celular_br("15551234567"), "")
 
+    def test_modelo_criado_retorna_status_real_e_dados_para_catalogo(self):
+        criado = resposta_http(200, {"id": "123456", "status": "PENDING", "category": "UTILITY"})
+        with patch("whatsapp.requests.post", return_value=criado) as meta:
+            r = self.client.post("/api/whatsapp/criar-template", json={
+                "nome": "service_update", "categoria": "UTILITY", "idioma": "en_US", "corpo": "Your service is ready."
+            })
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["template"], {"id": "123456", "name": "service_update", "language": "en_US",
+                         "category": "UTILITY", "status": "PENDING", "corpo": "Your service is ready."})
+        self.assertTrue(meta.call_args.args[0].endswith("/12345/message_templates"))
+        self.assertNotIn("token-meta-ficticio", r.text)
+
+    def test_catalogo_modelos_lista_pendentes_e_aprovados_com_paginacao(self):
+        pendente = {"id": "1", "name": "pendente", "language": "en_US", "category": "UTILITY", "status": "PENDING",
+                    "components": [{"type": "BODY", "text": "Aguardando avaliação"}]}
+        aprovado = {"id": "2", "name": "aprovado", "language": "pt_BR", "category": "MARKETING", "status": "APPROVED",
+                    "components": [{"type": "BODY", "text": "Modelo aprovado"}]}
+        paginas = [resposta_http(200, {"data": [pendente], "paging": {"next": "https://example.invalid/ignorado", "cursors": {"after": "cursor1"}}}),
+                   resposta_http(200, {"data": [aprovado]})]
+        with patch("whatsapp.requests.get", side_effect=paginas) as meta:
+            r = self.client.get("/api/whatsapp/templates")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([m["status"] for m in r.json()["templates"]], ["PENDING", "APPROVED"])
+        self.assertEqual(len(r.json()["aprovados"]), 1)
+        self.assertEqual(r.json()["templates"][0]["corpo"], "Aguardando avaliação")
+        self.assertTrue(r.json()["completa"])
+        self.assertEqual(meta.call_args_list[1].kwargs["params"]["after"], "cursor1")
+        self.assertTrue(meta.call_args_list[1].args[0].endswith("/12345/message_templates"))
+        with patch("whatsapp.requests.get", side_effect=paginas):
+            r = self.client.get("/api/whatsapp/templates?apenas_aprovados=true")
+        self.assertEqual([m["name"] for m in r.json()["templates"]], ["aprovado"])
+
     def test_contato_sem_numero_visivel_pode_receber_resposta(self):
         bsuid = "BR.123456789"
         self.assertEqual(self.webhook({"messages": [{

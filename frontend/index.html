@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NWL Tech CRM</title>
     <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/atendimento.css">
+    <link rel="stylesheet" href="/css/atendimento.css?v=20261223-11">
     <link rel="stylesheet" href="/css/vidro.css">
     <link rel="stylesheet" href="/css/painel.css?v=20261223-5">
     <link rel="stylesheet" href="/css/ajustes.css?v=20261223-9">
@@ -265,6 +265,7 @@
             <div class="inbox-modes">
                 <button type="button" id="wa-tab-btn-conversas" class="active" aria-pressed="true" data-action="subaba-wa" data-modo="conversas">Conversas</button>
                 <button type="button" id="wa-tab-btn-envios" aria-pressed="false" data-action="subaba-wa" data-modo="envios">Envios</button>
+                <button type="button" id="wa-tab-btn-modelos" aria-pressed="false" data-action="subaba-wa" data-modo="modelos">Modelos</button>
             </div>
 
             <div id="wa-view-conversas" class="inbox-workspace">
@@ -382,7 +383,9 @@
                     </div>
                     <div id="envio-box-template" class="input-group">
                         <label for="envio-template-nome">Modelo</label>
-                        <select id="envio-template-nome"></select>
+                        <select id="envio-template-nome" data-change="modelo-chat"></select>
+                        <p id="envio-template-preview" class="template-preview"></p>
+                        <p id="envio-template-status" class="desc-sm">Somente modelos aprovados estão disponíveis para envio.</p>
                     </div>
                     <div id="envio-box-texto" class="input-group" hidden>
                         <label for="chat-mensagem">Mensagem</label>
@@ -393,6 +396,62 @@
                         <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Enviar
                     </button>
                 </form>
+            </div>
+            <div id="wa-view-modelos" class="template-layout" hidden>
+                <section class="form-card template-catalog" aria-labelledby="tpl-catalog-title">
+                    <div class="template-heading">
+                        <div><h3 id="tpl-catalog-title">Modelos de mensagem</h3>
+                            <p class="desc-sm">Status consultados diretamente na Meta.</p></div>
+                        <button type="button" id="tpl-atualizar" class="inbox-secondary" data-action="atualizar-modelos"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Atualizar</button>
+                    </div>
+                    <div class="template-filters">
+                        <input type="search" id="tpl-busca" placeholder="Buscar modelo" aria-label="Buscar modelo" data-input="filtrar-modelos">
+                        <select id="tpl-status-filtro" aria-label="Filtrar status" data-change="filtrar-modelos">
+                            <option value="">Todos os status</option>
+                            <option value="APPROVED">Aprovado</option>
+                            <option value="PENDING">Pendente</option>
+                            <option value="REJECTED">Rejeitado</option>
+                            <option value="PAUSED">Pausado</option>
+                            <option value="OUTROS">Outros</option>
+                        </select>
+                    </div>
+                    <p id="tpl-catalog-feedback" class="inbox-feedback" role="status" hidden></p>
+                    <p id="tpl-catalog-count" class="desc-sm"></p>
+                    <div id="tpl-catalog-list" class="template-list" aria-live="polite"></div>
+                </section>
+                <section class="form-card template-create" aria-labelledby="tpl-create-title">
+                    <h3 id="tpl-create-title">Criar modelo</h3>
+                    <p class="desc-sm">Envie um texto para análise da Meta.</p>
+                    <form class="template-create-form" data-submit="criar-modelo">
+                                <div class="input-group">
+                                    <label for="tpl-nome">Nome do modelo</label>
+                                    <input id="tpl-nome" placeholder="confirmacao_atendimento" maxlength="512" data-input="nome-modelo" required>
+                                </div>
+                                <div class="input-row">
+                                    <div class="input-group">
+                                        <label for="tpl-categoria">Categoria</label>
+                                        <select id="tpl-categoria">
+                                            <option value="UTILITY">Utilidade</option>
+                                            <option value="MARKETING">Marketing</option>
+                                        </select>
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="tpl-idioma">Idioma</label>
+                                        <select id="tpl-idioma">
+                                            <option value="pt_BR">Português (Brasil)</option>
+                                            <option value="en_US">Inglês (EUA)</option>
+                                            <option value="es">Espanhol</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="input-group">
+                                    <label for="tpl-corpo">Texto da mensagem</label>
+                                    <textarea id="tpl-corpo" rows="4" maxlength="1024" required></textarea>
+                                </div>
+                                <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Enviar para aprovação</button></div>
+                            </form>
+                    <p id="tpl-resultado-msg" class="inbox-feedback" role="status" hidden></p>
+                </section>
             </div>
         </section>
 
@@ -514,41 +573,7 @@
                         <p id="meta-config-feedback" class="inbox-feedback" role="status" hidden></p>
                     </section>
 
-                    <section class="form-card ajustes-card" aria-labelledby="ajustes-modelos">
-                        <h3 id="ajustes-modelos"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i> Modelos de mensagem</h3>
-                        <details class="ajustes-detalhes" id="ajustes-criar-modelo">
-                            <summary>Criar modelo na Meta</summary>
-                            <form data-submit="criar-modelo">
-                                <div class="input-group">
-                                    <label for="tpl-nome">Nome do modelo</label>
-                                    <input id="tpl-nome" placeholder="confirmacao_atendimento" maxlength="512" data-input="nome-modelo" required>
-                                </div>
-                                <div class="input-row">
-                                    <div class="input-group">
-                                        <label for="tpl-categoria">Categoria</label>
-                                        <select id="tpl-categoria">
-                                            <option value="UTILITY">Utilidade</option>
-                                            <option value="MARKETING">Marketing</option>
-                                        </select>
-                                    </div>
-                                    <div class="input-group">
-                                        <label for="tpl-idioma">Idioma</label>
-                                        <select id="tpl-idioma">
-                                            <option value="pt_BR">Português (Brasil)</option>
-                                            <option value="en_US">Inglês (EUA)</option>
-                                            <option value="es">Espanhol</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="input-group">
-                                    <label for="tpl-corpo">Texto da mensagem</label>
-                                    <textarea id="tpl-corpo" rows="4" maxlength="1024" required></textarea>
-                                </div>
-                                <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Enviar para aprovação</button></div>
-                            </form>
-                        </details>
-                        <p id="tpl-resultado-msg" class="inbox-feedback" role="status" hidden></p>
-                    </section>
+
                 </div>
 
                 <section class="form-card ajustes-card" aria-labelledby="ajustes-conta">
@@ -714,9 +739,9 @@
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
     <script src="/js/conta.js?v=20261223-7" defer></script>
-    <script src="/js/app.js?v=20261223-10" defer></script>
-    <script src="/js/whatsapp.js?v=20261223-5" defer></script>
+    <script src="/js/app.js?v=20261223-11" defer></script>
+    <script src="/js/whatsapp.js?v=20261223-11" defer></script>
     <script src="/js/atendimento-ia.js?v=20261223-9" defer></script>
-    <script src="/js/ajustes.js?v=20261223-10" defer></script>
+    <script src="/js/ajustes.js?v=20261223-11" defer></script>
 </body>
 </html>

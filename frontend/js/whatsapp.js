@@ -77,7 +77,7 @@ function ajustarSincronizacaoWhatsApp() {
 
 function mudarSubAbaWhatsApp(modo) {
     atendimentoWhatsApp.modo = modo;
-    for (const aba of ["conversas", "envios"]) {
+    for (const aba of ["conversas", "envios", "modelos"]) {
         const ativa = modo === aba;
         document.getElementById(`wa-view-${aba}`).hidden = !ativa;
         const botao = document.getElementById(`wa-tab-btn-${aba}`);
@@ -85,10 +85,10 @@ function mudarSubAbaWhatsApp(modo) {
         botao.setAttribute("aria-pressed", String(ativa));
     }
     if (modo === "conversas") carregarConversasWhatsApp();
-    else {
+    else if (modo === "envios") {
         renderizarContatosEnvio();
         carregarTemplatesMeta();
-    }
+    } else if (modo === "modelos") carregarCatalogoModelos();
     ajustarSincronizacaoWhatsApp();
 }
 
@@ -478,17 +478,91 @@ function alternarTipoEnvio() {
     document.getElementById("envio-box-texto").hidden = modelo;
 }
 
+function definirModelosDeEnvio(modelos) {
+    atendimentoWhatsApp.modelos = new Map((modelos || []).filter(m => m.status === "APPROVED")
+        .map(m => [`${m.name}:${m.language}`, m]));
+    popularSelectsTemplates();
+}
+
 async function carregarTemplatesMeta() {
+    const estado = document.getElementById("envio-template-status");
     try {
         const dados = await apiCRM("/api/whatsapp/templates?apenas_aprovados=true");
-        atendimentoWhatsApp.modelos = new Map((dados.templates || []).map(m => [`${m.name}:${m.language}`, m]));
-    } catch {
-        // O modelo oficial de teste pode existir em uma conta de teste sem acesso à listagem.
-        if (!atendimentoWhatsApp.modelos.size) atendimentoWhatsApp.modelos.set("hello_world:en_US", {
-            name: "hello_world", language: "en_US", corpo: "Modelo de teste da Meta. Disponibilidade depende do número remetente.",
-        });
+        definirModelosDeEnvio(dados.templates);
+        estado.textContent = "Somente modelos aprovados estão disponíveis para envio.";
+    } catch (erro) {
+        definirModelosDeEnvio([]);
+        estado.textContent = "Não foi possível consultar os modelos aprovados: " + erro.message;
     }
-    popularSelectsTemplates();
+}
+
+const catalogoModelos = {lista: [], recibo: null, revisao: 0};
+
+function rotuloStatusModelo(status) {
+    return ({APPROVED: "Aprovado", PENDING: "Pendente", REJECTED: "Rejeitado", PAUSED: "Pausado",
+        DISABLED: "Desativado", IN_APPEAL: "Em recurso", PENDING_DELETION: "Exclusão pendente",
+        DELETED: "Excluído", LIMIT_EXCEEDED: "Limite atingido", ARCHIVED: "Arquivado", UNKNOWN: "Não informado"})[status] || "Outro status";
+}
+
+function renderizarCatalogoModelos() {
+    const area = document.getElementById("tpl-catalog-list");
+    const termo = document.getElementById("tpl-busca").value.trim().toLowerCase();
+    const filtro = document.getElementById("tpl-status-filtro").value;
+    const lista = [...catalogoModelos.lista];
+    if (catalogoModelos.recibo && !lista.some(m => m.id === catalogoModelos.recibo.id ||
+        (m.name === catalogoModelos.recibo.name && m.language === catalogoModelos.recibo.language))) {
+        lista.unshift({...catalogoModelos.recibo, aguardandoLista: true});
+    }
+    const visiveis = lista.filter(m => (!termo || [m.name, m.corpo, m.language].some(v => String(v || "").toLowerCase().includes(termo))) &&
+        (!filtro || (filtro === "OUTROS" ? !["APPROVED","PENDING","REJECTED","PAUSED"].includes(m.status) : m.status === filtro)));
+    document.getElementById("tpl-catalog-count").textContent = `${visiveis.length} de ${lista.length} modelo(s)`;
+    area.replaceChildren();
+    if (!visiveis.length) {
+        const p = document.createElement("p");
+        p.className = "inbox-empty";
+        p.textContent = "Nenhum modelo encontrado.";
+        area.append(p);
+        return;
+    }
+    for (const m of visiveis) {
+        const card = document.createElement("article");
+        card.className = "template-item";
+        card.innerHTML = `<div class="template-item-head"><strong>${escaparHtml(m.name)}</strong>
+            <span class="template-status" data-status="${escaparHtml(m.status)}">${escaparHtml(rotuloStatusModelo(m.status))} · ${escaparHtml(m.status)}</span></div>
+            <p class="desc-sm">${escaparHtml(({UTILITY:"Utilidade",MARKETING:"Marketing",AUTHENTICATION:"Autenticação"})[m.category] || m.category || "Categoria não informada")} · ${escaparHtml(m.language || "")}</p>
+            <p class="template-preview">${escaparHtml(m.corpo || "Sem texto de corpo disponível")}</p>
+            ${m.aguardandoLista ? '<p class="desc-sm">Status retornado na criação; aguardando a atualização da lista da Meta.</p>' : ""}`;
+        area.append(card);
+    }
+}
+
+async function carregarCatalogoModelos(recibo) {
+    if (recibo) {
+        catalogoModelos.recibo = recibo;
+        document.getElementById("tpl-busca").value = recibo.name;
+        document.getElementById("tpl-status-filtro").value = "";
+        renderizarCatalogoModelos();
+    }
+    const revisao = ++catalogoModelos.revisao;
+    const botao = document.getElementById("tpl-atualizar");
+    botao.disabled = true;
+    mostrarFeedback("tpl-catalog-feedback", "Consultando modelos na Meta…");
+    try {
+        const dados = await apiCRM("/api/whatsapp/templates");
+        if (revisao !== catalogoModelos.revisao) return;
+        catalogoModelos.lista = dados.templates || [];
+        if (catalogoModelos.recibo && catalogoModelos.lista.some(m => m.id === catalogoModelos.recibo.id ||
+            (m.name === catalogoModelos.recibo.name && m.language === catalogoModelos.recibo.language))) catalogoModelos.recibo = null;
+        definirModelosDeEnvio(catalogoModelos.lista);
+        renderizarCatalogoModelos();
+        mostrarFeedback("tpl-catalog-feedback", dados.completa === false ? "Lista parcial da Meta. Alguns modelos podem não aparecer." : "");
+    } catch (erro) {
+        if (revisao !== catalogoModelos.revisao) return;
+        mostrarFeedback("tpl-catalog-feedback", erro.message + " A lista anterior, se houver, pode estar desatualizada.", "erro");
+        renderizarCatalogoModelos();
+    } finally {
+        if (revisao === catalogoModelos.revisao) botao.disabled = false;
+    }
 }
 
 function popularSelectsTemplates() {
@@ -506,6 +580,8 @@ function popularSelectsTemplates() {
 function atualizarPreviewTemplateChat() {
     const modelo = atendimentoWhatsApp.modelos.get(document.getElementById("wa-chat-template-select").value);
     document.getElementById("wa-chat-template-preview").textContent = modelo?.corpo || "";
+    const envio = atendimentoWhatsApp.modelos.get(document.getElementById("envio-template-nome").value);
+    document.getElementById("envio-template-preview").textContent = envio?.corpo || "";
 }
 
 function alternarGavetaTemplates() {

@@ -213,6 +213,7 @@ body {
     cursor: pointer;
     text-underline-offset: 4px;
 }
+a.acesso-link { display: inline-flex; align-items: center; text-decoration: none; }
 .acesso-link:hover { text-decoration: underline; }
 .acesso-link.destaque { color: #7ef7c7; }
 

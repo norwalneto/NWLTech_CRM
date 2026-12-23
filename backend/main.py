@@ -33,9 +33,10 @@ init_storage()
 
 
 @asynccontextmanager
-async def lifespan(_app):
+async def lifespan(app):
     await run_in_threadpool(autenticacao.inicializar_admin)
     await run_in_threadpool(demonstracao.preparar)
+    app.state.demonstracao_disponivel = demonstracao.sessoes is not None
     yield
 
 
@@ -119,7 +120,7 @@ def status_crm():
     return {"status": "online", "banco_railway_conectado": database.BANCO_CONECTADO}
 
 
-@crm_admin.post("/buscar")
+@crm_admin.post("/buscar", dependencies=[Depends(autenticacao.exigir_buscador)])
 def iniciar_buscador(req: BuscaRequest):
     if not req.nicho.strip():
         raise HTTPException(status_code=400, detail="Informe a palavra-chave (nicho).")

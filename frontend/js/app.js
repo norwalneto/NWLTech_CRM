@@ -80,6 +80,7 @@ async function verificarConexao() {
 
 function mudarAba(abaId, elemento = document.getElementById(abaId === "chat" ? "nav-whatsapp" : `nav-${abaId}`)) {
     if (!contaCRM || (contaCRM.papel !== "admin" && !["chat", "config"].includes(abaId))) return;
+    if (abaId === "buscador" && !contaCRM.pode_buscar) return;
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
     document.querySelectorAll(".nav-item, .painel-entrada").forEach(el => {
         el.classList.remove("active");
@@ -650,9 +651,16 @@ async function iniciarCRM() {
     const admin = contaCRM.papel === "admin";
     document.body.dataset.papel = contaCRM.papel;
     document.querySelectorAll("[data-admin]").forEach(el => { el.hidden = !admin; });
+    document.querySelectorAll("[data-buscador]").forEach(el => { el.hidden = !contaCRM.pode_buscar; });
     document.getElementById("conta-email").textContent = contaCRM.email;
     document.getElementById("conta-papel").textContent = admin ? "Administração" : "Conta de revisão";
-    document.getElementById("conta-alterar-senha").hidden = paginaDemonstracao;
+    document.getElementById("conta-alterar-senha").hidden = paginaDemonstracao && contaCRM.email === "admin";
+    if (paginaDemonstracao) {
+        document.getElementById("conta-senha-nova").minLength = 8;
+        document.getElementById("conta-senha-confirmacao").minLength = 8;
+        document.getElementById("conta-senha-ajuda").textContent =
+            "Escolha pelo menos 8 caracteres. Você vai entrar de novo depois de salvar.";
+    }
     raiz.hidden = false;
     try {
         localStorage.removeItem("nwl_meta_config");

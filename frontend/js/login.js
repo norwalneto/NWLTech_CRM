@@ -2,6 +2,8 @@ const campo = id => document.getElementById(id);
 const login = campo("entrar");
 const solicitar = campo("pedir-codigo");
 const validar = campo("validar-codigo");
+const registrar = campo("registrar-demonstracao");
+const paginaCadastro = window.location.pathname === "/revisao/cadastro";
 const retorno = campo("acesso-retorno");
 const primeiraEtapa = { cadastro: "Crie sua conta de teste", recuperacao: "Recupere sua senha" };
 let opcoes = {};
@@ -10,14 +12,18 @@ let emailConfirmacao = "";
 let liberadoEm = 0;
 let emEnvio = false;
 
-if (paginaDemonstracao) {
-    document.querySelector('label[for="login-email"]').textContent = "Usuário";
+function configurarIdentificador() {
     const usuario = campo("login-email");
-    usuario.type = "text";
-    usuario.placeholder = "Usuário de teste";
+    const misto = !paginaDemonstracao && opcoes.demonstracao;
+    const permiteUsuario = paginaDemonstracao || misto;
+    usuario.type = permiteUsuario ? "text" : "email";
     usuario.autocapitalize = "none";
     usuario.spellcheck = false;
+    usuario.placeholder = paginaDemonstracao ? "Seu usuário" : misto ? "E-mail ou usuário" : "nome@empresa.com";
+    document.querySelector('label[for="login-email"]').textContent =
+        paginaDemonstracao ? "Usuário" : misto ? "E-mail ou usuário" : "E-mail";
 }
+
 
 function feedback(texto = "", tipo = "") {
     retorno.textContent = texto;
@@ -33,25 +39,39 @@ function limparSenhas() {
         botao.textContent = "Mostrar";
         botao.setAttribute("aria-pressed", "false");
     }
-    campo("confirmar-senha").value = "";
-    campo("confirmar-senha").setCustomValidity("");
+    for (const id of ["confirmar-senha", "registro-confirmacao"]) {
+        campo(id).value = "";
+        campo(id).setCustomValidity("");
+    }
 }
 
 function mostrar(etapa, focar = true) {
     login.hidden = etapa !== "entrar";
     solicitar.hidden = etapa !== "solicitar";
     validar.hidden = etapa !== "confirmar";
-    campo("mostrar-cadastro").hidden = login.hidden || !opcoes.cadastro;
+    registrar.hidden = etapa !== "registrar";
+    const cadastroPorUsuario = paginaDemonstracao ? opcoes.cadastro : opcoes.cadastro_demonstracao;
+    campo("cadastro-por-usuario").hidden = login.hidden || !cadastroPorUsuario;
+    campo("mostrar-cadastro").hidden = login.hidden || paginaDemonstracao || !opcoes.cadastro;
     campo("mostrar-recuperacao").hidden = login.hidden || !opcoes.recuperacao;
-    campo("voltar-login").hidden = !login.hidden;
-    campo("acesso-titulo").textContent = login.hidden
-        ? validar.hidden ? primeiraEtapa[finalidade] : "Confirme seu e-mail"
-        : paginaDemonstracao ? "Entre na demonstração" : "Entre no CRM";
-    campo("acesso-descricao").textContent = !login.hidden
-        ? paginaDemonstracao ? "Use o usuário e a senha de teste." : "Use seu e-mail e senha para continuar."
-        : validar.hidden
-            ? "Informe o endereço em que você pode receber o código."
-            : "Confira sua caixa de entrada e a pasta de spam.";
+    campo("voltar-login").hidden = solicitar.hidden && validar.hidden;
+    campo("voltar-demonstracao").hidden = registrar.hidden;
+
+    let descricaoEntrada = "Use seu e-mail e senha para continuar.";
+    if (paginaDemonstracao) {
+        descricaoEntrada = "Use o usuário e a senha da demonstração.";
+    } else if (opcoes.demonstracao) {
+        descricaoEntrada = "Use seu e-mail ou seu usuário de teste para entrar.";
+    }
+    const rotulos = {
+        entrar: [paginaDemonstracao ? "Entre na demonstração" : "Entre no CRM", descricaoEntrada],
+        solicitar: [primeiraEtapa[finalidade], "Informe o endereço em que você pode receber o código."],
+        confirmar: ["Confirme seu e-mail", "Confira sua caixa de entrada e a pasta de spam."],
+        registrar: ["Crie sua conta de teste", "Escolha um usuário e uma senha para entrar na demonstração."],
+    };
+    const [titulo, descricao] = rotulos[etapa];
+    campo("acesso-titulo").textContent = titulo;
+    campo("acesso-descricao").textContent = descricao;
     campo("confirmar-codigo").textContent = finalidade === "cadastro" ? "Confirmar cadastro" : "Redefinir senha";
     if (focar) campo("acesso-titulo").focus();
 }
@@ -90,11 +110,37 @@ function iniciar(tipo) {
 login.addEventListener("submit", evento => {
     evento.preventDefault();
     executar(evento.submitter, async () => {
-        await chamarCRM("/api/auth/login", jsonCRM("POST", {
-            email: campo("login-email").value.trim(), senha: campo("login-senha").value,
+        const identificador = campo("login-email").value.trim();
+        const usaDemonstracao = paginaDemonstracao || !identificador.includes("@");
+        const caminho = usaDemonstracao && !paginaDemonstracao ? "/revisao/api/auth/login" : "/api/auth/login";
+        await chamarCRM(caminho, jsonCRM("POST", {
+            [usaDemonstracao ? "usuario" : "email"]: identificador,
+            senha: campo("login-senha").value,
         }));
         limparSenhas();
-        window.location.replace(urlCRM("/"));
+        window.location.replace(usaDemonstracao ? "/revisao/" : "/");
+    });
+});
+
+registrar.addEventListener("submit", evento => {
+    evento.preventDefault();
+    const senha = campo("registro-senha").value;
+    const confirmacao = campo("registro-confirmacao");
+    if (senha !== confirmacao.value) {
+        confirmacao.setCustomValidity("Confirme a mesma senha.");
+        confirmacao.reportValidity();
+        return;
+    }
+    executar(evento.submitter, async () => {
+        const novaConta = await chamarCRM("/api/auth/registrar", jsonCRM("POST", {
+            usuario: campo("registro-usuario").value.trim(), senha,
+        }));
+        limparSenhas();
+        campo("login-email").value = novaConta.usuario;
+        window.history.replaceState(null, "", urlCRM("/login"));
+        mostrar("entrar");
+        campo("login-senha").focus();
+        feedback("Conta criada. Entre com seu usuário e senha.");
     });
 });
 
@@ -143,6 +189,9 @@ campo("reenviar-codigo").addEventListener("click", evento => {
 for (const id of ["nova-senha", "confirmar-senha"]) {
     campo(id).addEventListener("input", () => campo("confirmar-senha").setCustomValidity(""));
 }
+for (const id of ["registro-senha", "registro-confirmacao"]) {
+    campo(id).addEventListener("input", () => campo("registro-confirmacao").setCustomValidity(""));
+}
 for (const botao of document.querySelectorAll("[data-senha]")) {
     botao.addEventListener("click", () => {
         const senha = campo(botao.dataset.senha);
@@ -162,9 +211,18 @@ campo("voltar-login").addEventListener("click", () => {
     mostrar("entrar");
 });
 
-if (paginaDemonstracao) mostrar("entrar", false);
+if (paginaDemonstracao) {
+    configurarIdentificador();
+    mostrar("entrar", false);
+}
 if (new URLSearchParams(window.location.search).has("expirada")) feedback("Sua sessão terminou. Entre novamente.");
 chamarCRM("/api/auth/opcoes").then(dados => {
     opcoes = dados;
-    if (!login.hidden) mostrar("entrar", false);
+    configurarIdentificador();
+    if (paginaCadastro && opcoes.cadastro) {
+        mostrar("registrar", false);
+    } else if (!login.hidden) {
+        mostrar("entrar", false);
+        if (paginaCadastro) feedback("O cadastro de teste está fechado.", "erro");
+    }
 }).catch(() => {});

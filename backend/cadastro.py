@@ -9,7 +9,7 @@ from email.message import EmailMessage
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import Integer, String, delete, update
 from sqlalchemy.exc import IntegrityError
@@ -61,8 +61,12 @@ def email_configurado() -> bool:
     return 1 <= porta <= 65535 and os.getenv("CRM_SMTP_TLS", "starttls") in {"starttls", "ssl"}
 
 
+def cadastro_revisao_permitido() -> bool:
+    return os.getenv("CRM_REVIEW_SIGNUP", "1") == "1"
+
+
 def cadastro_habilitado() -> bool:
-    return modo_revisao() and os.getenv("CRM_REVIEW_SIGNUP", "1") == "1"
+    return modo_revisao() and cadastro_revisao_permitido()
 
 
 def _exigir_email(finalidade: Finalidade):
@@ -106,9 +110,15 @@ def _enviar_codigo(email: str, codigo: str):
 
 
 @router.get("/opcoes")
-def opcoes():
+def opcoes(request: Request):
     disponivel = email_configurado()
-    return {"cadastro": disponivel and cadastro_habilitado(), "recuperacao": disponivel}
+    demonstracao = getattr(request.app.state, "demonstracao_disponivel", False)
+    return {
+        "cadastro": disponivel and cadastro_habilitado(),
+        "recuperacao": disponivel,
+        "demonstracao": demonstracao,
+        "cadastro_demonstracao": demonstracao and cadastro_revisao_permitido(),
+    }
 
 
 @router.post("/codigo", status_code=202, dependencies=[Depends(auth.exigir_origem_crm)])

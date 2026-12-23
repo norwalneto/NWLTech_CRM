@@ -14,7 +14,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from argon2.low_level import Type
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, EmailStr, Field, SecretStr, TypeAdapter
+from pydantic import BaseModel, EmailStr, Field, SecretStr, StringConstraints, TypeAdapter
 from sqlalchemy import ForeignKey, Integer, String, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
@@ -32,6 +32,10 @@ USUARIO_DEMONSTRACAO = "admin"
 DURACAO_SESSAO = 12 * 60 * 60
 INVALIDAS = "E-mail ou senha incorretos."
 Password = Annotated[SecretStr, Field(min_length=14, max_length=128)]
+SenhaDemonstracao = Annotated[SecretStr, Field(min_length=8, max_length=128)]
+NomeUsuario = Annotated[str, StringConstraints(
+    strip_whitespace=True, to_lower=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$",
+)]
 hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1, type=Type.ID)
 hash_ausente = hasher.hash(secrets.token_urlsafe(32))
 limite_argon2 = BoundedSemaphore(2)
@@ -66,13 +70,14 @@ class Limite(chat_store.ChatBase):
 
 
 class Acesso(BaseModel):
-    email: EmailStr | Literal["admin"]
+    email: EmailStr | Literal["admin"] | None = None
+    usuario: NomeUsuario | None = None
     senha: SecretStr = Field(min_length=1, max_length=128)
 
 
 class MudancaSenha(BaseModel):
     senha_atual: SecretStr = Field(min_length=1, max_length=128)
-    nova_senha: Password
+    nova_senha: SenhaDemonstracao
 
 
 def digest(valor: str) -> str:
@@ -101,9 +106,9 @@ def senha_confere(senha: SecretStr, hash_salvo: str) -> bool:
         return False
 
 
-def criar_hash(senha: SecretStr) -> str:
-    if not 14 <= len(senha.get_secret_value()) <= 128:
-        raise ValueError("Use uma senha de 14 a 128 caracteres.")
+def criar_hash(senha: SecretStr, *, minimo: int = 14) -> str:
+    if not minimo <= len(senha.get_secret_value()) <= 128:
+        raise ValueError(f"Use uma senha de {minimo} a 128 caracteres.")
     with _vaga_argon2():
         return hasher.hash(senha.get_secret_value())
 
@@ -115,16 +120,26 @@ def localizar_usuario(db, email: str):
 def usuario_ativo(usuario: Usuario | None) -> bool:
     if usuario is None:
         return False
-    if banco_demonstracao.get() is not None and (
-            usuario.id != ID_REVISOR_DEMONSTRACAO or usuario.papel != "revisor"):
+    if banco_demonstracao.get() is not None and usuario.papel != "revisor":
         return False
     if usuario.papel == "admin":
         return True
     return usuario.papel == "revisor" and modo_revisao() and (usuario.expira_em or 0) > int(time.time())
 
 
+def pode_buscar(usuario: Usuario) -> bool:
+    emails_permitidos = {
+        email_normalizado(email.strip())
+        for email in os.getenv("CRM_SEARCH_ALLOWED_EMAILS", "").split(",")
+        if email.strip()
+    }
+    return (usuario.papel == "admin" and not modo_revisao()
+            and email_normalizado(usuario.email) in emails_permitidos)
+
+
 def conta_publica(usuario: Usuario):
-    return {"email": usuario.email, "papel": usuario.papel, "revisao": modo_revisao()}
+    return {"email": usuario.email, "papel": usuario.papel, "revisao": modo_revisao(),
+            "pode_buscar": pode_buscar(usuario)}
 
 
 def administrador_configurado() -> bool:
@@ -238,6 +253,12 @@ def exigir_admin(usuario: Annotated[Usuario, Depends(exigir_sessao)]):
     return usuario
 
 
+
+def exigir_buscador(usuario: Annotated[Usuario, Depends(exigir_admin)]):
+    if not pode_buscar(usuario):
+        raise HTTPException(403, "O Buscador é reservado aos administradores autorizados.")
+
+
 def _criar_sessao(request: Request, response: Response, usuario: Usuario):
     token = secrets.token_urlsafe(32)
     antigo = _token_cookie(request)
@@ -263,17 +284,29 @@ def substituir_senha(db, usuario: Usuario, senha_hash: str):
     db.execute(delete(Sessao).where(Sessao.usuario_id == usuario.id))
 
 
+def _identificador_de_login(req: Acesso, demonstracao: bool):
+    if demonstracao:
+        if req.email is None:
+            return req.usuario
+        if req.email == USUARIO_DEMONSTRACAO and req.usuario is None:
+            return req.email
+        return None
+    if req.usuario is None and req.email != USUARIO_DEMONSTRACAO:
+        return req.email
+    return None
+
+
 @router.post("/login", dependencies=[Depends(exigir_origem_crm)])
 def login(req: Acesso, request: Request, response: Response):
     limitar("login-geral", 120, 900)
-    limitar("login:" + email_normalizado(req.email), 10, 900)
     demonstracao = banco_demonstracao.get() is not None
     erro_acesso = "Usuário ou senha incorretos." if demonstracao else INVALIDAS
-    usuario_de_teste = req.email == USUARIO_DEMONSTRACAO
-    if usuario_de_teste != demonstracao:
+    identificador = _identificador_de_login(req, demonstracao)
+    if not identificador:
         raise HTTPException(401, erro_acesso)
+    limitar("login:" + email_normalizado(identificador), 10, 900)
     with chat_store.sessoes()() as db:
-        usuario = localizar_usuario(db, req.email)
+        usuario = localizar_usuario(db, identificador)
     confere = senha_confere(req.senha, usuario.senha_hash if usuario else hash_ausente)
     if not (confere and usuario_ativo(usuario)):
         raise HTTPException(401, erro_acesso)
@@ -303,7 +336,11 @@ def alterar_senha(req: MudancaSenha, request: Request, response: Response,
     limitar("senha:" + usuario.id, 8, 900)
     if not senha_confere(req.senha_atual, usuario.senha_hash):
         raise HTTPException(400, "Senha atual incorreta.")
-    senha_hash = criar_hash(req.nova_senha)
+    try:
+        minimo = 8 if banco_demonstracao.get() is not None else 14
+        senha_hash = criar_hash(req.nova_senha, minimo=minimo)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     with chat_store.sessoes().begin() as db:
         atual = db.scalar(select(Usuario).where(Usuario.id == usuario.id).with_for_update())
         if not hmac.compare_digest(atual.versao, usuario.versao):

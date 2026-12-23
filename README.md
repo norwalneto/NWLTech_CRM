@@ -1,29 +1,34 @@
 # NWL Tech CRM
 
-CRM de prospecção e atendimento com frontend estático e backend FastAPI. As telas mantêm a busca do Google Maps, o Kanban e os modelos do WhatsApp.
+CRM de prospecção e atendimento com frontend estático e backend FastAPI. As telas incluem busca do Google Maps, Kanban, clientes e conversas do WhatsApp.
+
+## Acesso e configurações
+
+O frontend Nginx usa `CRM_BACKEND_URL` para encaminhar as requisições para o FastAPI. Para inicializar o administrador, configure `CRM_ADMIN_EMAIL` e `CRM_ADMIN_PASSWORD_HASH` no backend. Use `python backend/contas.py gerar-hash` na raiz do repositório para gerar o hash da senha inicial. O login, as sessões e as permissões são gerenciados pelo CRM. O MySQL existente recebe tabelas adicionais de autenticação.
+
+Para cadastrar credenciais na interface ou habilitar códigos por e-mail, mantenha uma chave `CRM_CREDENTIALS_KEY` no backend. O cadastro de revisores é oferecido no ambiente isolado. Consulte o [guia de configuração e App Review](docs/GUIA-APP-REVIEW-META.md) para SMTP, banco de demonstração, campos da Meta e gravação.
+
+Ao publicar numa instalação que usava a senha compartilhada do gateway, configure a conta administrativa antes de publicar a nova versão do frontend. Para aproveitar a senha anterior em uma migração, configure `CRM_ADMIN_EMAIL` e adicione temporariamente `CRM_ADMIN_BOOTSTRAP_PASSWORD` no backend como referência à senha anterior do frontend. O CRM usa esse valor apenas na criação do administrador e grava o hash no banco. Publique frontend e backend da mesma revisão. Em testes locais por HTTP, defina `CRM_LOCAL_HTTP=1` no backend e use endereços de loopback. No Railway, use o domínio HTTPS.
 
 ## Conversas do WhatsApp
 
-1. No serviço Python do Railway, configure `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID` e `WHATSAPP_VERIFY_TOKEN`.
-2. Em **Meta Developers → WhatsApp → Configuração**, use a URL pública do backend com o final `/webhook`, informe o mesmo token de verificação e assine o campo `messages` na conta de WhatsApp que contém o número.
-3. Envie uma mensagem de teste e responda pelo aparelho destinatário. Com a aba **WhatsApp → Conversas** aberta, a resposta aparece na próxima sincronização (a cada quatro segundos). A indicação de entrega muda quando a Meta envia o status correspondente.
+Os ajustes podem ser feitos em **Ajustes → WhatsApp Business** ou nas variáveis `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_VERIFY_TOKEN` e `WHATSAPP_APP_SECRET` do backend. A URL que recebe os eventos é o domínio público do frontend seguido de `/webhook`. Assine o campo `messages` na conta do WhatsApp que contém o número. A aba **WhatsApp → Conversas** consulta o histórico a cada quatro segundos enquanto está visível.
 
-O histórico usa o banco configurado no backend. Se o arquivo legado `whatsapp_conversas.json` estiver disponível no serviço, ele é importado uma vez. Para uma instalação sem banco remoto, o backend cria um SQLite em `CRM_DATA_DIR` (por padrão, a pasta do backend). Em hospedagem, aponte essa pasta para um volume persistente caso use SQLite.
+O histórico usa o banco configurado no backend. O arquivo legado `whatsapp_conversas.json` é importado uma vez nas instalações de produção ou locais. Sem banco remoto, o backend cria um SQLite em `CRM_DATA_DIR` (por padrão, na pasta do backend). Use um volume persistente no serviço se hospedar com SQLite.
 
 ## IA de atendimento
 
-1. Crie um segredo aleatório para `CRM_ADMIN_TOKEN` no backend. Para gerar um localmente, use `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-2. Abra a aba **IA**, use esse segredo para liberar os ajustes e cadastre sua chave da OpenAI. Também é possível usar `OPENAI_API_KEY` nas variáveis do serviço. A chave cadastrada na interface fica criptografada no banco. Se trocar `CRM_ADMIN_TOKEN`, cadastre a chave novamente.
-3. Escolha o modelo, salve as instruções, a base de atendimento e os exemplos de conversas. Teste em **Simular atendimento** ou gere um rascunho em uma conversa. A simulação exibe o resultado na tela de IA.
-4. Para habilitar **Responder automaticamente**, configure `WHATSAPP_APP_SECRET` com o segredo do app da Meta. A configuração começa desativada. A resposta automática usa o histórico recente, atua após mensagens de texto recebidas na janela de 24 horas e pode ser pausada por conversa. Pedidos de atendimento humano encaminham a conversa para a equipe.
+1. Entre como administrador e abra **IA**. A chave da OpenAI pode ser cadastrada na interface ou na variável `OPENAI_API_KEY` do backend. Chaves cadastradas na interface são cifradas. Se você já usava `CRM_ADMIN_TOKEN` para a cifragem, mantenha essa variável até salvar novamente a chave da OpenAI com `CRM_CREDENTIALS_KEY` configurada.
+2. Escolha o modelo, salve instruções, base de atendimento e exemplos. Use **Simular atendimento** ou gere um rascunho em uma conversa.
+3. Para habilitar **Responder automaticamente**, configure o App Secret da Meta para verificar os eventos. A resposta automática usa o histórico recente, atua após mensagens de texto recebidas na janela de 24 horas e pode ser pausada por conversa.
 
 ## Testes de regressão
 
-Com Python 3.11+, na pasta `backend`:
+Execute com Python 3.11+ na pasta `backend`.
 
 ```sh
 python -m pip install -r requirements.txt httpx
 python -m unittest discover -s tests -v
 ```
 
-Os testes usam um banco temporário e simulam as APIs da Meta e da OpenAI.
+Os testes usam bancos temporários e simulam SMTP, Meta e OpenAI.

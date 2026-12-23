@@ -1,10 +1,9 @@
 import hmac
 import json
-import os
 import sys
-import tempfile
 import time
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,6 +11,8 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from ambiente import EMAIL_ADMIN, MUTACAO, ORIGEM, SENHA_ADMIN, preparar_teste
 
 
 def resposta_http(status, dados):
@@ -21,32 +22,26 @@ def resposta_http(status, dados):
 class AtendimentoCRMTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.pasta = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(cls.pasta.cleanup)
-        raiz = Path(cls.pasta.name)
-        (raiz / "whatsapp_conversas.json").write_text(json.dumps([{
-            "id": "5581888880001", "telefone": "81 88888-0001", "nome": "Contato anterior",
-            "nao_lidas": 1,
-            "mensagens": [{"direcao": "received", "texto": "Mensagem existente", "hora": "08:02"}],
-        }]), encoding="utf-8")
-        ambiente = patch.dict(os.environ, {
-            "PORT": "8000", "CRM_DATA_DIR": str(raiz),
-            "DATABASE_URL": f"sqlite:///{raiz / 'teste.sqlite3'}",
+        stack = ExitStack()
+        cls.addClassCleanup(stack.close)
+
+        def legado(raiz):
+            (raiz / "whatsapp_conversas.json").write_text(json.dumps([{
+                "id": "5581888880001", "telefone": "81 88888-0001", "nome": "Contato anterior",
+                "nao_lidas": 1,
+                "mensagens": [{"direcao": "received", "texto": "Mensagem existente", "hora": "08:02"}],
+            }]), encoding="utf-8")
+
+        cls.client, cls.store, cls.app = preparar_teste(stack, {
             "WHATSAPP_APP_SECRET": "segredo-ficticio-da-meta",
             "WHATSAPP_VERIFY_TOKEN": "verificacao-de-teste",
             "WHATSAPP_ACCESS_TOKEN": "token-meta-ficticio", "WHATSAPP_PHONE_NUMBER_ID": "43210",
-            "WHATSAPP_WABA_ID": "12345",
-            "CRM_ADMIN_TOKEN": "senha-ficticia-de-administracao", "OPENAI_API_KEY": "",
-        })
-        ambiente.start()
-        cls.addClassCleanup(ambiente.stop)
-        with patch("dotenv.load_dotenv", return_value=False):
-            import main
-            import chat_store
-        cls.store = chat_store
-        cls.client = TestClient(main.app)
-        cls.addClassCleanup(cls.client.close)
-        cls.admin = {"Authorization": "Bearer senha-ficticia-de-administracao"}
+            "WHATSAPP_WABA_ID": "12345", "OPENAI_API_KEY": "",
+        }, preparar_pasta=legado)
+        resposta = cls.client.post("/api/auth/login", headers=MUTACAO, json={"email": EMAIL_ADMIN, "senha": SENHA_ADMIN})
+        if resposta.status_code != 200:
+            raise RuntimeError(resposta.text)
+        cls.client.headers.update(MUTACAO)
 
     def webhook(self, valor, *, valido=True):
         valor.setdefault("metadata", {"phone_number_id": "43210"})
@@ -117,10 +112,11 @@ class AtendimentoCRMTests(unittest.TestCase):
         self.assertEqual(meta.call_args.kwargs["json"]["recipient"], bsuid)
 
     def test_ia_protegida_chave_criptografada_e_automacao_idempotente(self):
-        self.assertEqual(self.client.get("/api/ia/config").status_code, 401)
+        with TestClient(self.app, base_url=ORIGEM) as anonimo:
+            self.assertEqual(anonimo.get("/api/ia/config").status_code, 401)
         chave_ficticia = "sk-proj-chave-ficticia-123456789"
         configuracao = {"chave_api": chave_ficticia, "automatica": True, "conhecimento": "A NWL Tech cria sites."}
-        salvo = self.client.put("/api/ia/config", json=configuracao, headers=self.admin)
+        salvo = self.client.put("/api/ia/config", json=configuracao)
         self.assertEqual(salvo.status_code, 200)
         self.assertTrue(salvo.json()["automatica"])
         self.assertNotIn(chave_ficticia, salvo.text)
@@ -147,7 +143,7 @@ class AtendimentoCRMTests(unittest.TestCase):
         self.assertEqual(len(chamadas), 2)
         conversa = self.client.get(f"/api/whatsapp/conversas/{numero}").json()["conversa"]
         self.assertEqual([m["direcao"] for m in conversa["mensagens"]], ["received", "sent"])
-        self.client.put("/api/ia/config", json={"automatica": False, "remover_chave": True}, headers=self.admin)
+        self.client.put("/api/ia/config", json={"automatica": False, "remover_chave": True})
 
 
 if __name__ == "__main__":

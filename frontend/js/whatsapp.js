@@ -65,25 +65,6 @@ function ajustarSincronizacaoWhatsApp() {
     wa.timer = abaWhatsAppVisivel() ? setInterval(carregarConversasWhatsApp, 4000) : null;
 }
 
-function reiniciarConexaoWhatsApp() {
-    const wa = atendimentoWhatsApp;
-    wa.revisao++;
-    wa.conversas = [];
-    wa.rascunhos.clear();
-    wa.mensagensDigitadas.clear();
-    wa.modelos.clear();
-    wa.destino = null;
-    wa.buscaNovaConversa = false;
-    wa.buscaEnvio = false;
-    document.getElementById("wa-filtro-busca").value = "";
-    document.getElementById("chat-telefone").value = "";
-    renderizarContatosEnvio();
-    limparDestinoSelecionado();
-    voltarParaListaConversas();
-    popularSelectsTemplates();
-    ajustarSincronizacaoWhatsApp();
-}
-
 function mudarSubAbaWhatsApp(modo) {
     atendimentoWhatsApp.modo = modo;
     for (const aba of ["conversas", "envios"]) {
@@ -473,13 +454,10 @@ function alternarTipoEnvio() {
 }
 
 async function carregarTemplatesMeta() {
-    const base = API_URL;
     try {
         const dados = await apiCRM("/api/whatsapp/templates?apenas_aprovados=true");
-        if (API_URL !== base) return;
         atendimentoWhatsApp.modelos = new Map((dados.templates || []).map(m => [`${m.name}:${m.language}`, m]));
     } catch {
-        if (API_URL !== base) return;
         // O modelo oficial de teste pode existir em uma conta de teste sem acesso à listagem.
         if (!atendimentoWhatsApp.modelos.size) atendimentoWhatsApp.modelos.set("hello_world:en_US", {
             name: "hello_world", language: "en_US", corpo: "Modelo de teste da Meta. Disponibilidade depende do número remetente.",
@@ -529,7 +507,6 @@ function atalhoEnvioWhatsApp(event) {
 async function enviarWhatsApp({ ativo, conversaId, telefone, nome, modelo, mensagem, feedback }) {
     const wa = atendimentoWhatsApp;
     if (wa.enviando) return null;
-    const base = API_URL;
     const selecionada = wa.ativa?.id;
     const idsBotoes = ["wa-send-text", "wa-send-template", "wa-send-form"];
     wa.enviando = true;
@@ -540,7 +517,6 @@ async function enviarWhatsApp({ ativo, conversaId, telefone, nome, modelo, mensa
         const dados = modelo ? { ...campos, template_nome: modelo.name, idioma: modelo.language } : { ...campos, mensagem };
         const resultado = await apiCRM(`/api/whatsapp/${modelo ? "enviar-template" : "enviar"}`, jsonCRM("POST", dados));
         if (!resultado.conversa?.id) throw new Error("A Meta respondeu, mas o histórico ainda não foi confirmado. Atualize a conversa.");
-        if (API_URL !== base) return null;
         const conversa = resultado.conversa;
         wa.revisao++;
         if (ativo) wa.rascunhos.delete(selecionada);
@@ -554,7 +530,7 @@ async function enviarWhatsApp({ ativo, conversaId, telefone, nome, modelo, mensa
         mostrarFeedback(feedback, "Mensagem aceita pela Meta.", "sucesso");
         return conversa;
     } catch (erro) {
-        if (API_URL === base) mostrarFeedback(feedback, erro.message, "erro");
+        mostrarFeedback(feedback, erro.message, "erro");
         return null;
     } finally {
         wa.enviando = false;

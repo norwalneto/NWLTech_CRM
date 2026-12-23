@@ -7,18 +7,20 @@ import time
 from typing import Optional
 
 import requests
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 import atendimento_ia
 import chat_store
-from database import BASE_DIR
+from autenticacao import exigir_sessao, limitar
+from database import modo_revisao
+from whatsapp_config import carregar_config_meta, graph_versao, segredo_webhook
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(exigir_sessao)])
+webhook_router = APIRouter()
 logger = logging.getLogger(__name__)
-CONFIG_PATH = BASE_DIR / "whatsapp_config.json"
 TIPOS_RECEBIDOS = {
     "image": "Imagem", "audio": "Áudio", "video": "Vídeo", "document": "Documento",
     "sticker": "Figurinha", "location": "Localização", "contacts": "Contato",
@@ -42,61 +44,19 @@ class EnviarTemplateWhatsAppRequest(DestinoWhatsApp):
 
 
 class CriarTemplateWhatsAppRequest(BaseModel):
-    nome: str
-    categoria: str = "MARKETING"
-    idioma: str = "pt_BR"
-    corpo: str
-
-
-class ConfigWhatsAppRequest(BaseModel):
-    verify_token: str | None = None
-    phone_number_id: str | None = None
-    waba_id: str | None = None
-    access_token: str | None = None
+    nome: str = Field(min_length=1, max_length=512)
+    categoria: str = Field(default="MARKETING", pattern=r"^(MARKETING|UTILITY|AUTHENTICATION)$")
+    idioma: str = Field(default="pt_BR", max_length=16)
+    corpo: str = Field(min_length=1, max_length=1024)
 
 
 class LeituraRequest(BaseModel):
     mensagem_id: int = Field(gt=0)
 
 
-def _config_local():
-    try:
-        dados = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        return dados if isinstance(dados, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def carregar_config_meta():
-    dados = {**_config_local(), **chat_store.ler_preferencia("whatsapp_meta")}
-    return {
-        "verify_token": (os.getenv("WHATSAPP_VERIFY_TOKEN") or dados.get("verify_token") or "nwltech_verify_token").strip(),
-        "phone_number_id": (os.getenv("WHATSAPP_PHONE_NUMBER_ID") or dados.get("phone_number_id") or "").strip(),
-        "waba_id": (os.getenv("WHATSAPP_WABA_ID") or dados.get("waba_id") or "").strip(),
-        "access_token": (os.getenv("WHATSAPP_ACCESS_TOKEN") or dados.get("access_token") or "").strip(),
-    }
-
-
-def _config_publica():
-    cfg = carregar_config_meta()
-    return {"sucesso": True, "verify_token_configurado": bool(cfg["verify_token"]),
-            "phone_number_id": cfg["phone_number_id"], "waba_id": cfg["waba_id"],
-            "access_token_configurado": bool(cfg["access_token"])}
-
-
-@router.get("/api/whatsapp/config")
-def obter_config_whatsapp():
-    return _config_publica()
-
-
-@router.post("/api/whatsapp/config")
-def salvar_config_whatsapp(req: ConfigWhatsAppRequest, request: Request):
-    if os.getenv("CRM_ADMIN_TOKEN", "").strip():
-        atendimento_ia.autorizar_admin(request.headers.get("authorization", ""))
-    atual = {**_config_local(), **chat_store.ler_preferencia("whatsapp_meta")}
-    atual.update({chave: valor.strip() for chave, valor in req.model_dump(exclude_none=True).items() if valor.strip()})
-    chat_store.salvar_preferencia("whatsapp_meta", atual)
-    return _config_publica()
+def destinatarios_revisao():
+    return {numero for valor in os.getenv("CRM_REVIEW_RECIPIENTS", "").split(",")
+            if (numero := chat_store.telefone_internacional(valor))}
 
 
 @router.get("/api/whatsapp/conversas")
@@ -120,8 +80,7 @@ def marcar_lida(conversa_id: str, req: LeituraRequest):
 
 
 def _post_meta(pedido: dict, cfg: dict):
-    versao = os.getenv("WHATSAPP_GRAPH_API_VERSION", "v21.0")
-    url = f"https://graph.facebook.com/{versao}/{cfg['phone_number_id']}/messages"
+    url = f"https://graph.facebook.com/{graph_versao()}/{cfg['phone_number_id']}/messages"
     try:
         resp = requests.post(url, json=pedido, headers={"Authorization": f"Bearer {cfg['access_token']}"},
                              timeout=(5, 15))
@@ -152,6 +111,10 @@ def _enviar(destino: DestinoWhatsApp, conteudo: dict, texto: str):
     bsuid = (conversa or {}).get("bsuid", "")
     if not telefone and not bsuid:
         raise HTTPException(422, "Selecione um contato ou digite um telefone com DDD.")
+    if modo_revisao():
+        if not telefone or telefone not in destinatarios_revisao():
+            raise HTTPException(403, "Use um dos números autorizados para o teste do WhatsApp.")
+        limitar("whatsapp-envios-revisao", 30, 3600)
     para = {"to": telefone} if telefone else {"recipient": bsuid}
     dados, meta_id = _post_meta({
         "messaging_product": "whatsapp", "recipient_type": "individual", **para, **conteudo,
@@ -189,13 +152,15 @@ def enviar_template_whatsapp(req: EnviarTemplateWhatsAppRequest):
 
 def _validar_webhook(hub_mode, hub_verify_token, hub_challenge):
     esperado = carregar_config_meta()["verify_token"]
-    if hub_mode == "subscribe" and hmac.compare_digest((hub_verify_token or "").encode(), esperado.encode()):
+    if not esperado:
+        raise HTTPException(503, "Configure o token de verificação do WhatsApp.")
+    if hub_mode == "subscribe" and hub_challenge and hmac.compare_digest((hub_verify_token or "").encode(), esperado.encode()):
         return PlainTextResponse(hub_challenge or "")
     raise HTTPException(403, "Token de verificação do webhook inválido.")
 
 
-@router.get("/webhook")
-@router.get("/api/webhook/whatsapp")
+@webhook_router.get("/webhook")
+@webhook_router.get("/api/webhook/whatsapp")
 def verificar_webhook(
     hub_mode: Optional[str] = Query(None, alias="hub.mode"),
     hub_verify_token: Optional[str] = Query(None, alias="hub.verify_token"),
@@ -218,18 +183,19 @@ def _texto_recebido(msg: dict, tipo: str):
     return f"{rotulo} · {legenda}" if legenda else rotulo
 
 
-def _processar_payload(payload: dict, assinado: bool):
+def _processar_payload(payload: dict):
     cfg = carregar_config_meta()
     recebidas = []
+    destinos = destinatarios_revisao() if modo_revisao() else None
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
             if change.get("field", "messages") != "messages":
                 continue
             valor = change.get("value") or {}
             phone_id = (valor.get("metadata") or {}).get("phone_number_id")
-            if cfg["phone_number_id"] and phone_id and str(phone_id) != cfg["phone_number_id"]:
+            if not cfg["phone_number_id"] or str(phone_id) != cfg["phone_number_id"]:
                 continue
-            pode_agendar = bool(assinado and phone_id and str(phone_id) == cfg["phone_number_id"])
+            pode_agendar = destinos is None
             nomes = {}
             for contato in valor.get("contacts") or []:
                 nome = (contato.get("profile") or {}).get("name")
@@ -242,6 +208,8 @@ def _processar_payload(payload: dict, assinado: bool):
             for msg in valor.get("messages") or []:
                 telefone, bsuid = msg.get("from") or "", msg.get("from_user_id") or ""
                 meta_id = msg.get("id")
+                if destinos is not None and chat_store.telefone_internacional("+" + telefone) not in destinos:
+                    continue
                 if not meta_id or not (telefone or bsuid):
                     continue
                 tipo = msg.get("type") or "unsupported"
@@ -266,7 +234,7 @@ def _dentro_do_atendimento(conversa, mensagem_id):
 def _responder_automaticamente(conversa_id, mensagem_id):
     try:
         cfg, chave, _ = atendimento_ia.carregar_config()
-        if not (cfg["automatica"] and chave and os.getenv("WHATSAPP_APP_SECRET", "").strip()):
+        if not (cfg["automatica"] and chave and segredo_webhook()):
             return
         conversa = chat_store.obter_conversa(conversa_id)
         if not _dentro_do_atendimento(conversa, mensagem_id):
@@ -287,25 +255,28 @@ def _responder_automaticamente(conversa_id, mensagem_id):
         logger.exception("Falha no atendimento automático.")
 
 
-@router.post("/webhook")
-@router.post("/api/webhook/whatsapp")
+@webhook_router.post("/webhook")
+@webhook_router.post("/api/webhook/whatsapp")
 async def receber_webhook(request: Request, tarefas: BackgroundTasks):
-    corpo = await request.body()
-    segredo = os.getenv("WHATSAPP_APP_SECRET", "").strip()
-    assinado = False
-    if segredo:
-        esperado = "sha256=" + hmac.digest(segredo.encode(), corpo, "sha256").hex()
-        recebido = request.headers.get("X-Hub-Signature-256", "")
-        assinado = hmac.compare_digest(esperado.encode(), recebido.encode())
-        if not assinado:
-            raise HTTPException(403, "Assinatura do webhook inválida.")
+    segredo = segredo_webhook()
+    if not segredo:
+        raise HTTPException(503, "Configure o App Secret da Meta para receber mensagens.")
+    corpo = bytearray()
+    async for bloco in request.stream():
+        corpo.extend(bloco)
+        if len(corpo) > 3 * 1024 * 1024:
+            raise HTTPException(413, "Evento do WhatsApp acima do tamanho permitido.")
+    esperado = "sha256=" + hmac.digest(segredo.encode(), corpo, "sha256").hex()
+    recebido = request.headers.get("X-Hub-Signature-256", "")
+    if not hmac.compare_digest(esperado.encode(), recebido.encode()):
+        raise HTTPException(403, "Assinatura do webhook inválida.")
     try:
         payload = json.loads(corpo)
     except (ValueError, UnicodeError) as exc:
         raise HTTPException(400, "Webhook deve conter JSON válido.") from exc
     if not isinstance(payload, dict):
         raise HTTPException(400, "Webhook inválido.")
-    agendadas = await run_in_threadpool(_processar_payload, payload, assinado)
+    agendadas = await run_in_threadpool(_processar_payload, payload)
     for conversa_id, mensagem_id in agendadas:
         tarefas.add_task(_responder_automaticamente, conversa_id, mensagem_id)
     return {"status": "recebido"}
@@ -325,13 +296,16 @@ def criar_template_whatsapp(req: CriarTemplateWhatsAppRequest):
             detail="Configure o WABA ID e o Access Token na aba Ajustes (ou no Railway) antes de criar modelos.",
         )
 
+    if modo_revisao():
+        limitar("whatsapp-modelos-revisao", 10, 86400)
+
     nome_limpo = "".join(c if (c.isalnum() or c == "_") else "_" for c in req.nome.strip().lower()).strip("_")
     if not nome_limpo:
         raise HTTPException(status_code=400, detail="Nome do modelo inválido.")
     if not req.corpo.strip():
         raise HTTPException(status_code=400, detail="O texto do modelo não pode ficar vazio.")
 
-    url = f"https://graph.facebook.com/v21.0/{waba_id}/message_templates"
+    url = f"https://graph.facebook.com/{graph_versao()}/{waba_id}/message_templates"
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
@@ -365,8 +339,8 @@ def criar_template_whatsapp(req: CriarTemplateWhatsAppRequest):
         }
     except HTTPException:
         raise
-    except requests.exceptions.RequestException as e:
-        raise HTTPException(status_code=500, detail=f"Falha de conexão com a Graph API da Meta: {str(e)}")
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(502, "Não foi possível consultar a Graph API da Meta.") from exc
 
 
 @router.get("/api/whatsapp/templates")
@@ -385,7 +359,7 @@ def listar_templates_whatsapp(
             detail="Configure o WABA ID e o Access Token na aba Ajustes (ou no Railway) antes de listar modelos.",
         )
 
-    url = f"https://graph.facebook.com/v21.0/{waba_id}/message_templates"
+    url = f"https://graph.facebook.com/{graph_versao()}/{waba_id}/message_templates"
     headers = {
         "Authorization": f"Bearer {token}",
     }
@@ -436,5 +410,5 @@ def listar_templates_whatsapp(
         }
     except HTTPException:
         raise
-    except requests.exceptions.RequestException as e:
-        raise HTTPException(status_code=500, detail=f"Falha de conexão com a Graph API da Meta: {str(e)}")
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(502, "Não foi possível consultar a Graph API da Meta.") from exc

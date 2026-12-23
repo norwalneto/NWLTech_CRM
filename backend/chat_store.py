@@ -128,10 +128,11 @@ def sessoes():
         engine = create_engine(f"sqlite:///{pasta / 'crm_atendimento.sqlite3'}", connect_args={"timeout": 15})
     ChatBase.metadata.create_all(engine)
     session_factory = sessionmaker(engine, expire_on_commit=False)
-    legado = pasta / "whatsapp_conversas.json"
-    if not legado.is_file():
-        legado = database.BASE_DIR / "whatsapp_conversas.json"
-    _importar_historico(session_factory, legado)
+    if not database.modo_revisao():
+        legado = pasta / "whatsapp_conversas.json"
+        if not legado.is_file():
+            legado = database.BASE_DIR / "whatsapp_conversas.json"
+        _importar_historico(session_factory, legado)
     return session_factory
 
 

@@ -32,6 +32,25 @@
     outline-offset: 3px;
 }
 
+.sessao-sair {
+    cursor: pointer;
+    flex: none;
+    min-height: 44px;
+}
+
+.sessao-sair:disabled {
+    cursor: wait;
+    opacity: .65;
+}
+
+.sessao-feedback {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 16px;
+    max-width: min(340px, calc(100vw - 32px));
+    background: var(--bg-card);
+}
+
 .crm-painel {
     --painel-contorno: color-mix(in srgb, var(--text-main) 16%, transparent);
     --painel-secundario: #b3bfd1;
@@ -368,5 +387,11 @@
 
     .painel-bloco {
         padding: 15px;
+    }
+}
+
+@media (max-width: 360px) {
+    #nav-painel span {
+        display: none;
     }
 }

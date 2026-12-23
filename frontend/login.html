@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Entrar · NWL Tech CRM</title>
+    <link rel="stylesheet" href="/css/login.css">
+    <script src="/js/conta.js" defer></script>
+    <script src="/js/login.js" defer></script>
+</head>
+<body>
+    <main class="acesso">
+        <div class="acesso-visual">
+            <div class="marca"><span class="marca-simbolo" aria-hidden="true"></span><span>NWL <strong>TECH</strong></span></div>
+            <div class="acesso-contexto">
+                <h2>Seu CRM, do primeiro contato ao fechamento.</h2>
+                <p>Acompanhe leads, oportunidades e conversas em um só lugar.</p>
+            </div>
+            <div class="acesso-grafismo" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+            </div>
+        </div>
+
+        <section class="acesso-painel" aria-labelledby="acesso-titulo">
+            <div class="acesso-cabecalho">
+                <h1 id="acesso-titulo" tabindex="-1">Entre no CRM</h1>
+                <p id="acesso-descricao">Use seu e-mail e senha para continuar.</p>
+            </div>
+
+            <form id="entrar" class="acesso-formulario" action="/login" method="post">
+                <label for="login-email">E-mail</label>
+                <input type="email" id="login-email" maxlength="254" autocomplete="username" placeholder="nome@empresa.com" required>
+                <label for="login-senha">Senha</label>
+                <div class="acesso-senha">
+                    <input type="password" id="login-senha" maxlength="128" autocomplete="current-password" required>
+                    <button type="button" class="acesso-visibilidade" data-senha="login-senha" aria-pressed="false">Mostrar</button>
+                </div>
+                <button type="submit" class="acesso-continuar">Entrar <span aria-hidden="true">→</span></button>
+            </form>
+
+            <form id="pedir-codigo" class="acesso-formulario" action="/login" method="post" hidden>
+                <label for="codigo-email">E-mail</label>
+                <input type="email" id="codigo-email" maxlength="254" autocomplete="email" placeholder="nome@empresa.com" required>
+                <button type="submit" class="acesso-continuar">Enviar código <span aria-hidden="true">→</span></button>
+            </form>
+
+            <form id="validar-codigo" class="acesso-formulario" action="/login" method="post" hidden>
+                <label for="codigo-email-confirmado">E-mail</label>
+                <input type="email" id="codigo-email-confirmado" autocomplete="username" readonly>
+                <label for="codigo-recebido">Código recebido</label>
+                <input id="codigo-recebido" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
+                    maxlength="6" placeholder="000000" aria-describedby="codigo-validade" required>
+                <p id="codigo-validade" class="acesso-ajuda">6 dígitos. Válido por 10 minutos.</p>
+                <label for="nova-senha">Nova senha</label>
+                <div class="acesso-senha">
+                    <input type="password" id="nova-senha" minlength="14" maxlength="128"
+                        autocomplete="new-password" aria-describedby="nova-senha-ajuda" required>
+                    <button type="button" class="acesso-visibilidade" data-senha="nova-senha" aria-pressed="false">Mostrar</button>
+                </div>
+                <p id="nova-senha-ajuda" class="acesso-ajuda">Use pelo menos 14 caracteres.</p>
+                <label for="confirmar-senha">Confirme a senha</label>
+                <input type="password" id="confirmar-senha" minlength="14" maxlength="128" autocomplete="new-password" required>
+                <button type="submit" id="confirmar-codigo" class="acesso-continuar">Confirmar cadastro</button>
+                <button type="button" id="reenviar-codigo" class="acesso-link">Reenviar código</button>
+            </form>
+
+            <p id="acesso-retorno" class="acesso-retorno" role="status" aria-live="polite" hidden></p>
+            <div class="acesso-links">
+                <button type="button" id="mostrar-cadastro" class="acesso-link destaque" hidden>Criar conta de teste</button>
+                <button type="button" id="mostrar-recuperacao" class="acesso-link" hidden>Esqueci minha senha</button>
+                <button type="button" id="voltar-login" class="acesso-link" hidden>← Voltar ao login</button>
+            </div>
+            <noscript><p class="acesso-retorno">Ative o JavaScript para acessar o CRM.</p></noscript>
+        </section>
+    </main>
+</body>
+</html>

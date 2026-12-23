@@ -1,10 +1,3 @@
-map $http_sec_fetch_site $crm_cross_origin {
-    default 1;
-    "" 0;
-    none 0;
-    same-origin 0;
-}
-
 map "$http_origin|$http_host" $crm_allowed_origin {
     default 0;
     "~^\|" 1;
@@ -15,39 +8,83 @@ server {
     listen ${PORT};
     server_name _;
     root /usr/share/nginx/html;
-    index index.html;
+    server_tokens off;
+    absolute_redirect off;
 
-    auth_basic "NWL Tech CRM";
-    auth_basic_user_file /etc/nginx/crm.htpasswd;
     add_header Cache-Control "no-store" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
 
     resolver ${NGINX_LOCAL_RESOLVERS} valid=15s;
     set $crm_backend "${CRM_BACKEND_URL}";
-
     proxy_http_version 1.1;
-    proxy_set_header Authorization $http_x_crm_admin_authorization;
-    proxy_set_header X-CRM-Admin-Authorization "";
+    proxy_set_header Authorization "";
+    proxy_set_header X-CRM-Gateway-Host $http_host;
+    proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
     proxy_hide_header Access-Control-Allow-Origin;
     proxy_hide_header Access-Control-Allow-Credentials;
+    proxy_hide_header Cache-Control;
     proxy_redirect off;
+    client_max_body_size 256k;
 
     location = /healthz {
-        auth_basic off;
         access_log off;
-        return 200 'ok';
+        proxy_pass $crm_backend/readyz;
     }
 
-    location = /backend-status {
-        proxy_pass $crm_backend/;
+    location = /login {
+        try_files /login.html =404;
+    }
+
+    location = /index.html {
+        return 308 /;
+    }
+
+    location = / {
+        auth_request /_sessao;
+        error_page 401 = @entrar;
+        try_files /index.html =404;
+    }
+
+    location @entrar {
+        return 303 /login;
+    }
+
+    location = /_sessao {
+        internal;
+        proxy_pass $crm_backend/api/auth/sessao;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization "";
+    }
+
+    location = /webhook {
+        access_log off;
+        client_max_body_size 3m;
+        proxy_pass $crm_backend;
+    }
+
+    location = /api/webhook/whatsapp {
+        access_log off;
+        client_max_body_size 3m;
+        proxy_pass $crm_backend;
     }
 
     location ^~ /api/ {
-        if ($crm_cross_origin) { return 403; }
         if ($crm_allowed_origin = 0) { return 403; }
         proxy_pass $crm_backend;
     }
 
+    location ~ ^/(css|js|webfonts)/ {
+        try_files $uri =404;
+    }
+
     location / {
-        try_files $uri $uri/ =404;
+        return 404;
     }
 }

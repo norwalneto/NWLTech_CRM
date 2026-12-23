@@ -219,10 +219,32 @@ class AutenticacaoTests(unittest.TestCase):
             self.assertNotIn(dados[nome], retorno.text)
             self.assertNotIn(dados[nome], preferencias)
         mock = SimpleNamespace(ok=True, json=lambda: {"data": [{"id": "43210", "display_phone_number": "+1 555"}]})
-        with patch("whatsapp_config.requests.get", return_value=mock) as meta:
+        vazio = SimpleNamespace(ok=True, json=lambda: {"data": []})
+        with patch("whatsapp_config.requests.get", side_effect=[mock, vazio]) as meta:
             resultado = self.cliente.post("/api/whatsapp/config/testar", headers=MUTACAO)
         self.assertEqual(resultado.json()["telefone"], "+1 555")
-        self.assertTrue(meta.call_args.args[0].endswith("/56789/phone_numbers"))
+        self.assertIs(resultado.json()["inscricao"], False)
+        self.assertTrue(meta.call_args_list[0].args[0].endswith("/56789/phone_numbers"))
+        self.assertTrue(meta.call_args_list[1].args[0].endswith("/56789/subscribed_apps"))
+        apps = SimpleNamespace(ok=True, json=lambda: {"data": [{"whatsapp_business_api_data": {"id": "123456"}}]})
+        identidade = SimpleNamespace(ok=True, json=lambda: {"data": {"is_valid": True, "app_id": "123456"}})
+        with patch("whatsapp_config.requests.get", side_effect=[mock, apps, identidade]):
+            resultado = self.cliente.post("/api/whatsapp/config/testar", headers=MUTACAO)
+        self.assertIs(resultado.json()["inscricao"], True)
+        recusado = SimpleNamespace(ok=False, json=lambda: {"error": {"code": 190}})
+        with patch("whatsapp_config.requests.get", side_effect=[mock, recusado]):
+            resultado = self.cliente.post("/api/whatsapp/config/testar", headers=MUTACAO)
+        self.assertIsNone(resultado.json()["inscricao"])
+        self.assertIn("Token recusado", resultado.json()["aviso_inscricao"])
+        ativo = SimpleNamespace(ok=True, json=lambda: {"success": True})
+        with patch("whatsapp_config.requests.get", return_value=mock), \
+                patch("whatsapp_config.requests.post", return_value=ativo) as meta:
+            resultado = self.cliente.post("/api/whatsapp/config/ativar-recebimento", headers=MUTACAO)
+        self.assertIs(resultado.json()["inscricao"], True)
+        self.assertTrue(meta.call_args.args[0].endswith("/56789/subscribed_apps"))
+        self.assertEqual(meta.call_args.kwargs["headers"]["Authorization"], "Bearer " + dados["access_token"])
+        self.assertNotIn(dados["access_token"], resultado.text)
+        self.assertEqual(self.cliente.post("/api/whatsapp/config/ativar-recebimento").status_code, 403)
         self.assertEqual(self.cliente.post("/webhook", json={}).status_code, 403)
         self.assertEqual(self.cliente.post("/api/whatsapp/enviar", headers=MUTACAO,
                                            json={"telefone": "+5581980000002", "mensagem": "Teste"}).status_code, 403)

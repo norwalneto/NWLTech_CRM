@@ -117,10 +117,7 @@ def salvar_config_whatsapp(req: ConfigWhatsAppRequest, usuario: Usuario = Depend
     return _config_publica()
 
 
-@router.post("/config/testar")
-def testar_config_whatsapp():
-    limitar("meta-config-testar:" + _preferencia(), 12, 900)
-    cfg = carregar_config_meta()
+def _verificar_numero(cfg):
     if not all(cfg[campo] for campo in ("phone_number_id", "waba_id", "access_token")):
         raise HTTPException(409, "Preencha o ID do telefone, o ID da conta e o token de acesso.")
     if not all(re.fullmatch(r"[0-9]{5,32}", cfg[campo]) for campo in ("phone_number_id", "waba_id")):
@@ -130,7 +127,7 @@ def testar_config_whatsapp():
     for _ in range(5):
         try:
             resposta = requests.get(url, params=params, headers={"Authorization": f"Bearer {cfg['access_token']}"},
-                                   timeout=(4, 8))
+                                   timeout=(4, 8), allow_redirects=False)
             dados = resposta.json()
         except (requests.RequestException, ValueError) as exc:
             raise HTTPException(502, "A Meta não respondeu ao teste. Tente novamente.") from exc
@@ -148,3 +145,99 @@ def testar_config_whatsapp():
             break
         params["after"] = depois
     raise HTTPException(422, "O ID do telefone não foi encontrado na conta do WhatsApp informada.")
+
+
+def _chamada_inscricao(cfg, metodo, recurso, params=None):
+    url = f"https://graph.facebook.com/{graph_versao()}/{recurso}"
+    try:
+        chamada = requests.get if metodo == "GET" else requests.post
+        resposta = chamada(url, params=params,
+                           headers={"Authorization": f"Bearer {cfg['access_token']}"},
+                           timeout=(4, 8), allow_redirects=False)
+        dados = resposta.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(502, "Não foi possível consultar a inscrição na Meta. Tente novamente.") from exc
+    if not isinstance(dados, dict):
+        raise HTTPException(502, "A Meta retornou uma resposta inesperada.")
+    if not resposta.ok or dados.get("error"):
+        erro = dados.get("error") or {}
+        if erro.get("code") == 190:
+            raise HTTPException(422, "Token recusado pela Meta. Atualize o token de acesso.")
+        raise HTTPException(422, "A Meta recusou a consulta ou inscrição. Confira o WABA ID, o acesso à conta e a permissão whatsapp_business_management.")
+    return dados
+
+
+def _inscricoes(cfg):
+    recurso = f"{cfg['waba_id']}/subscribed_apps"
+    params = {"limit": 100}
+    apps = set()
+    reconhecidos = True
+    for _ in range(5):
+        dados = _chamada_inscricao(cfg, "GET", recurso, params)
+        if not isinstance(dados.get("data"), list):
+            raise HTTPException(502, "A Meta não confirmou a lista de aplicativos inscritos.")
+        for item in dados["data"]:
+            if not isinstance(item, dict):
+                reconhecidos = False
+                continue
+            app = item.get("whatsapp_business_api_data") or item
+            identificador = str(app.get("id") or "") if isinstance(app, dict) else ""
+            if re.fullmatch(r"[0-9]{5,32}", identificador):
+                apps.add(identificador)
+            else:
+                reconhecidos = False
+        pagina = dados.get("paging") or {}
+        depois = (pagina.get("cursors") or {}).get("after")
+        if not pagina.get("next"):
+            return sorted(apps), reconhecidos
+        if not depois:
+            break
+        params["after"] = depois
+    return sorted(apps), False
+
+
+def _app_do_token(cfg):
+    # A inspeção do próprio token exige acesso de desenvolvedor do app.
+    # Alguns tokens não permitem esta consulta; a inscrição não deve ser presumida.
+    try:
+        dados = _chamada_inscricao(cfg, "GET", "debug_token", {"input_token": cfg["access_token"]})
+    except HTTPException:
+        return ""
+    dados = dados.get("data") or {}
+    app_id = str(dados.get("app_id") or "")
+    return app_id if dados.get("is_valid") is True and re.fullmatch(r"[0-9]{5,32}", app_id) else ""
+
+
+@router.post("/config/testar")
+def testar_config_whatsapp(usuario: Usuario = Depends(exigir_sessao)):
+    limitar("meta-config-testar:" + _preferencia(), 12, 900)
+    cfg = carregar_config_meta()
+    resultado = _verificar_numero(cfg)
+    if usuario.papel != "admin" and not chat_store.conta_whatsapp.get():
+        return resultado
+    try:
+        apps, completa = _inscricoes(cfg)
+        app_id = _app_do_token(cfg) if apps else ""
+        inscrito = True if app_id and app_id in apps else False if completa and (app_id or not apps) else None
+        resultado.update(inscricao=inscrito, aplicativos=apps, app_id=app_id)
+    except HTTPException as exc:
+        resultado.update(inscricao=None, aviso_inscricao=exc.detail)
+    return resultado
+
+
+@router.post("/config/ativar-recebimento")
+def ativar_recebimento_whatsapp(usuario: Usuario = Depends(exigir_sessao)):
+    if usuario.papel != "admin" and not chat_store.conta_whatsapp.get():
+        raise HTTPException(403, "Use uma conta individual para ativar seu WhatsApp.")
+    limitar("meta-config-ativar:" + _preferencia(), 5, 900)
+    cfg = carregar_config_meta()
+    if not cfg["verify_token"] or not cfg["app_secret"]:
+        raise HTTPException(409, "Salve o Verify Token e o App Secret e valide a URL do webhook na Meta antes de ativar.")
+    resultado = _verificar_numero(cfg)
+    # A Meta vincula o aplicativo do token a esta WABA; não sobrescreve a URL
+    # nem remove outras inscrições. Nenhuma mensagem de teste é enviada.
+    dados = _chamada_inscricao(cfg, "POST", f"{cfg['waba_id']}/subscribed_apps")
+    if dados.get("success") not in (True, "true"):
+        raise HTTPException(502, "A Meta não confirmou a inscrição do aplicativo.")
+    resultado.update(inscricao=True)
+    return resultado

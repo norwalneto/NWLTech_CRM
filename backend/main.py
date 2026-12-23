@@ -24,6 +24,7 @@ from buscador import executar_busca_google_maps, formatar_link_whatsapp
 import atendimento_ia
 import autenticacao
 import cadastro
+from demonstracao import Demonstracao
 import whatsapp
 import whatsapp_config
 
@@ -34,6 +35,7 @@ init_storage()
 @asynccontextmanager
 async def lifespan(_app):
     await run_in_threadpool(autenticacao.inicializar_admin)
+    await run_in_threadpool(demonstracao.preparar)
     yield
 
 
@@ -51,7 +53,7 @@ logger = logging.getLogger(__name__)
 @app.middleware("http")
 async def evitar_cache_api(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith("/api/"):
+    if request.url.path.startswith(("/api/", "/revisao/api/")):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -258,3 +260,10 @@ def baixar_csv():
 
 
 app.include_router(crm_admin)
+
+
+demonstracao = Demonstracao({
+    RequestValidationError: campos_invalidos,
+    SQLAlchemyError: banco_indisponivel,
+})
+app.mount("/revisao", demonstracao)

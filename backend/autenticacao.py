@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from hashlib import sha256
 from threading import BoundedSemaphore
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -20,11 +20,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
 import chat_store
-from database import modo_revisao
+from database import banco_demonstracao, modo_revisao
 
 router = APIRouter(prefix="/api/auth")
 COOKIE = "__Host-nwl_session"
 COOKIE_LOCAL = "nwl_local_session"
+COOKIE_DEMONSTRACAO = "__Host-nwl_demo_session"
+COOKIE_DEMONSTRACAO_LOCAL = "nwl_local_demo_session"
+ID_REVISOR_DEMONSTRACAO = "revisor-meta"
+USUARIO_DEMONSTRACAO = "admin"
 DURACAO_SESSAO = 12 * 60 * 60
 INVALIDAS = "E-mail ou senha incorretos."
 Password = Annotated[SecretStr, Field(min_length=14, max_length=128)]
@@ -62,7 +66,7 @@ class Limite(chat_store.ChatBase):
 
 
 class Acesso(BaseModel):
-    email: EmailStr
+    email: EmailStr | Literal["admin"]
     senha: SecretStr = Field(min_length=1, max_length=128)
 
 
@@ -110,6 +114,9 @@ def localizar_usuario(db, email: str):
 
 def usuario_ativo(usuario: Usuario | None) -> bool:
     if usuario is None:
+        return False
+    if banco_demonstracao.get() is not None and (
+            usuario.id != ID_REVISOR_DEMONSTRACAO or usuario.papel != "revisor"):
         return False
     if usuario.papel == "admin":
         return True
@@ -200,6 +207,8 @@ def exigir_origem_crm(request: Request):
 
 
 def _cookie(request: Request) -> str:
+    if banco_demonstracao.get() is not None:
+        return COOKIE_DEMONSTRACAO_LOCAL if http_local(request) else COOKIE_DEMONSTRACAO
     return COOKIE_LOCAL if http_local(request) else COOKIE
 
 
@@ -258,11 +267,16 @@ def substituir_senha(db, usuario: Usuario, senha_hash: str):
 def login(req: Acesso, request: Request, response: Response):
     limitar("login-geral", 120, 900)
     limitar("login:" + email_normalizado(req.email), 10, 900)
+    demonstracao = banco_demonstracao.get() is not None
+    erro_acesso = "Usuário ou senha incorretos." if demonstracao else INVALIDAS
+    usuario_de_teste = req.email == USUARIO_DEMONSTRACAO
+    if usuario_de_teste != demonstracao:
+        raise HTTPException(401, erro_acesso)
     with chat_store.sessoes()() as db:
         usuario = localizar_usuario(db, req.email)
     confere = senha_confere(req.senha, usuario.senha_hash if usuario else hash_ausente)
     if not (confere and usuario_ativo(usuario)):
-        raise HTTPException(401, INVALIDAS)
+        raise HTTPException(401, erro_acesso)
     _criar_sessao(request, response, usuario)
     return conta_publica(usuario)
 
@@ -284,6 +298,8 @@ def sair(request: Request, response: Response):
 @router.post("/senha", status_code=204, response_class=Response)
 def alterar_senha(req: MudancaSenha, request: Request, response: Response,
                   usuario: Annotated[Usuario, Depends(exigir_sessao)]):
+    if usuario.id == ID_REVISOR_DEMONSTRACAO:
+        raise HTTPException(403, "A senha da demonstração é gerenciada pela NWL Tech.")
     limitar("senha:" + usuario.id, 8, 900)
     if not senha_confere(req.senha_atual, usuario.senha_hash):
         raise HTTPException(400, "Senha atual incorreta.")

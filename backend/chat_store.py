@@ -116,8 +116,13 @@ def _importar_historico(session_factory, caminho: Path):
                 raise
 
 
-@lru_cache(maxsize=1)
 def sessoes():
+    demonstracao = database.banco_demonstracao.get()
+    return demonstracao if demonstracao is not None else sessoes_principais()
+
+
+@lru_cache(maxsize=1)
+def sessoes_principais():
     pasta = Path(os.getenv("CRM_DATA_DIR") or database.BASE_DIR).resolve()
     if database.engine:
         engine = database.engine

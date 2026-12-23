@@ -23,7 +23,7 @@ def preparar_teste(stack, variaveis=None, preparar_pasta=None):
         "DATABASE_URL": f"sqlite:///{pasta / 'producao.sqlite3'}",
         "CRM_REVIEW_DATABASE_URL": f"sqlite:///{pasta / 'revisao.sqlite3'}",
         "CRM_PUBLIC_ORIGIN": ORIGEM, "CRM_REVIEW_MODE": "0",
-        "CRM_REVIEW_SIGNUP": "1", "CRM_CREDENTIALS_KEY": CHAVE, "CRM_ADMIN_EMAIL": "",
+        "CRM_REVIEW_DEMO_PASSWORD_HASH": "", "CRM_REVIEW_SIGNUP": "1", "CRM_CREDENTIALS_KEY": CHAVE, "CRM_ADMIN_EMAIL": "",
         "CRM_ADMIN_PASSWORD_HASH": "", "WHATSAPP_APP_SECRET": "", "WHATSAPP_VERIFY_TOKEN": "",
         "WHATSAPP_ACCESS_TOKEN": "", "WHATSAPP_PHONE_NUMBER_ID": "", "WHATSAPP_WABA_ID": "",
         "CRM_SMTP_HOST": "", "CRM_SMTP_USERNAME": "", "CRM_SMTP_PASSWORD": "", "CRM_EMAIL_FROM": "",
@@ -40,8 +40,8 @@ def preparar_teste(stack, variaveis=None, preparar_pasta=None):
         "CRM_ADMIN_EMAIL": EMAIL_ADMIN,
         "CRM_ADMIN_PASSWORD_HASH": auth.criar_hash(SecretStr(SENHA_ADMIN)),
     }))
-    chat_store.sessoes.cache_clear()
-    stack.callback(chat_store.sessoes.cache_clear)
+    chat_store.sessoes_principais.cache_clear()
+    stack.callback(chat_store.sessoes_principais.cache_clear)
     database.init_storage()
     cliente = stack.enter_context(TestClient(main.app, base_url=ORIGEM))
     return cliente, chat_store, main.app

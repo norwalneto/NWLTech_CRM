@@ -3,7 +3,7 @@ const ajustesCampo = nome => document.getElementById(`meta-${nome}`);
 
 function mostrarAjustes() {
     if (contaCRM.papel !== "admin") return;
-    document.getElementById("config-webhook-url").value = new URL("/webhook", location.origin).href;
+    document.getElementById("config-webhook-url").value = new URL(urlCRM("/webhook"), location.origin).href;
     carregarConfiguracoesMetaSalvas();
 }
 
@@ -113,7 +113,7 @@ async function mudarSenhaCRM(form) {
     try {
         await apiCRM("/api/auth/senha", jsonCRM("POST", { senha_atual: atual.value, nova_senha: nova.value }));
         form.reset();
-        location.replace("/login");
+        location.replace(urlCRM("/login"));
     } catch (erro) {
         mostrarFeedback("conta-feedback", erro.message, "erro");
     } finally {

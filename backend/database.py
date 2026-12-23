@@ -1,6 +1,7 @@
 import csv
 import os
 import uuid
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Optional
@@ -83,14 +84,18 @@ def _url_banco_principal() -> str:
     return ""
 
 
-def modo_revisao() -> bool:
+banco_demonstracao = ContextVar("banco_demonstracao", default=None)
+
+
+def revisao_dedicada() -> bool:
     return os.getenv("CRM_REVIEW_MODE", "").strip() == "1"
 
 
-def obter_url_banco_railway() -> str:
-    principal = _url_banco_principal()
-    if not modo_revisao():
-        return principal
+def modo_revisao() -> bool:
+    return revisao_dedicada() or banco_demonstracao.get() is not None
+
+
+def obter_url_banco_revisao(principal: str) -> str:
     revisao = os.getenv("CRM_REVIEW_DATABASE_URL", "").strip()
     if not revisao:
         raise RuntimeError("O modo de revisão exige CRM_REVIEW_DATABASE_URL com um banco separado.")
@@ -107,6 +112,12 @@ def obter_url_banco_railway() -> str:
             os.getenv("RAILWAY_ENVIRONMENT") and destino(revisao)[0] == "sqlite"):
         raise RuntimeError("Configure um banco exclusivo e persistente para a revisão.")
     return revisao
+
+
+
+def obter_url_banco_railway() -> str:
+    principal = _url_banco_principal()
+    return obter_url_banco_revisao(principal) if revisao_dedicada() else principal
 
 
 DATABASE_URL = obter_url_banco_railway()

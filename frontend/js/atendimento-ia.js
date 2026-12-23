@@ -15,8 +15,8 @@ function exibirConfigIA(dados) {
     document.getElementById("ia-remover-chave").hidden = dados.origem_chave !== "crm";
     const auto = document.getElementById("ia-automatica");
     auto.checked = dados.automatica;
-    auto.disabled = contaCRM.revisao || !dados.webhook_assinado;
-    document.getElementById("ia-automatica-status").textContent = contaCRM.revisao
+    auto.disabled = contaCRM.compartilhada || !dados.webhook_assinado;
+    document.getElementById("ia-automatica-status").textContent = contaCRM.compartilhada
         ? "Use o simulador para testar o atendimento com sua chave nesta conta de demonstração."
         : dados.webhook_assinado
         ? "Use em mensagens recebidas na janela de atendimento. O agente pausa ao encaminhar para uma pessoa."
@@ -88,7 +88,7 @@ async function testarAtendimentoIA() {
 function atualizarControlesIAConversa() {
     const botao = document.getElementById("wa-ai-pause");
     const conversa = atendimentoWhatsApp.ativa;
-    botao.hidden = contaCRM?.papel !== "admin" || !conversa || !iaConfig?.automatica || atendimentoWhatsApp.rascunhos.has(conversa.id);
+    botao.hidden = contaCRM?.compartilhada || !conversa || !iaConfig?.automatica || atendimentoWhatsApp.rascunhos.has(conversa.id);
     botao.textContent = conversa?.ia_pausada ? "Retomar IA" : "Pausar IA";
 }
 

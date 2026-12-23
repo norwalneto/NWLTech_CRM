@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/atendimento.css">
     <link rel="stylesheet" href="/css/vidro.css">
     <link rel="stylesheet" href="/css/painel.css?v=20261223-5">
-    <link rel="stylesheet" href="/css/ajustes.css?v=20261223-8">
+    <link rel="stylesheet" href="/css/ajustes.css?v=20261223-9">
     <link rel="stylesheet" href="/css/icones.css">
 </head>
 <body>
@@ -344,7 +344,7 @@
                             <button type="button" id="wa-ai-draft" class="inbox-subtle" data-action="pedir-rascunho">
                                 <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Sugerir resposta
                             </button>
-                            <button type="button" id="wa-ai-pause" data-admin class="inbox-subtle" data-action="pausar-ia" hidden></button>
+                            <button type="button" id="wa-ai-pause" class="inbox-subtle" data-action="pausar-ia" hidden></button>
                         </div>
                         <form class="inbox-compose-form" data-submit="enviar-conversa">
                             <textarea id="wa-input-mensagem" rows="2" maxlength="4096" aria-label="Mensagem"
@@ -466,15 +466,15 @@
                             <label for="config-webhook-url">URL de retorno da Meta (webhook)</label>
                             <div class="ajustes-copiar">
                                 <input id="config-webhook-url" type="url" readonly>
-                                <button type="button" class="inbox-secondary" data-action="copiar-webhook">Copiar</button>
+                                <button type="button" class="inbox-secondary" data-action="copiar-webhook" disabled>Copiar</button>
                             </div>
                             <p class="desc-sm">Cole em WhatsApp → Configuração no Meta for Developers.</p>
                         </div>
                         <div class="ajustes-acoes">
                             <button type="button" class="inbox-secondary" id="meta-testar" data-action="testar-meta" disabled>Verificar conexão</button>
                         </div>
-                        <p class="desc-sm" data-revisao hidden>A integração usa o número de teste configurado pela NWL Tech.</p>
-                        <details class="ajustes-detalhes" data-admin>
+                        <p class="desc-sm" id="canal-compartilhado" hidden>Crie uma conta individual para conectar seu próprio WhatsApp.</p>
+                        <details class="ajustes-detalhes" id="credenciais-meta" hidden>
                             <summary>Editar credenciais</summary>
                             <form data-submit="salvar-meta" autocomplete="off">
                                 <div class="input-row">
@@ -713,9 +713,9 @@
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
     <script src="/js/conta.js?v=20261223-7" defer></script>
-    <script src="/js/app.js?v=20261223-8" defer></script>
+    <script src="/js/app.js?v=20261223-9" defer></script>
     <script src="/js/whatsapp.js?v=20261223-4" defer></script>
-    <script src="/js/atendimento-ia.js?v=20261223-8" defer></script>
-    <script src="/js/ajustes.js?v=20261223-8" defer></script>
+    <script src="/js/atendimento-ia.js?v=20261223-9" defer></script>
+    <script src="/js/ajustes.js?v=20261223-9" defer></script>
 </body>
 </html>

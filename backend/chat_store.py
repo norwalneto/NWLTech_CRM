@@ -2,11 +2,13 @@ import json
 import os
 import re
 import time
+from contextvars import ContextVar
+from uuid import uuid4
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, create_engine, func, or_, select
+from sqlalchemy import UniqueConstraint, Boolean, ForeignKey, Integer, String, Text, create_engine, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -17,8 +19,10 @@ class ChatBase(DeclarativeBase):
     pass
 
 
-class Conversa(ChatBase):
-    __tablename__ = "crm_whatsapp_conversas"
+conta_whatsapp: ContextVar[str | None] = ContextVar("conta_whatsapp", default=None)
+
+
+class DadosConversa:
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     telefone: Mapped[str | None] = mapped_column(String(24), unique=True)
@@ -28,12 +32,22 @@ class Conversa(ChatBase):
     ia_pausada: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class Mensagem(ChatBase):
-    __tablename__ = "crm_whatsapp_mensagens"
+class Conversa(DadosConversa, ChatBase):
+    __tablename__ = "crm_whatsapp_conversas"
+
+
+class ConversaConta(DadosConversa, ChatBase):
+    __tablename__ = "crm_conta_conversas"
+    __table_args__ = (UniqueConstraint("conta", "telefone"), UniqueConstraint("conta", "bsuid"))
+
+    conta: Mapped[str] = mapped_column(String(36))
+    telefone: Mapped[str | None] = mapped_column(String(24))
+    bsuid: Mapped[str | None] = mapped_column(String(128))
+
+
+class DadosMensagem:
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    conversa_id: Mapped[str] = mapped_column(ForeignKey(Conversa.id), index=True)
-    meta_id: Mapped[str | None] = mapped_column(String(191), unique=True)
     direcao: Mapped[str] = mapped_column(String(12))
     tipo: Mapped[str] = mapped_column(String(24), default="text")
     texto: Mapped[str] = mapped_column(Text)
@@ -41,9 +55,32 @@ class Mensagem(ChatBase):
     hora_legada: Mapped[str | None] = mapped_column(String(12))
 
 
+class Mensagem(DadosMensagem, ChatBase):
+    __tablename__ = "crm_whatsapp_mensagens"
+    conversa_id: Mapped[str] = mapped_column(ForeignKey(Conversa.id), index=True)
+    meta_id: Mapped[str | None] = mapped_column(String(191), unique=True)
+
+
+class MensagemConta(DadosMensagem, ChatBase):
+    __tablename__ = "crm_conta_mensagens"
+    __table_args__ = (UniqueConstraint("conta", "meta_id"),)
+
+    conta: Mapped[str] = mapped_column(String(36))
+    conversa_id: Mapped[str] = mapped_column(ForeignKey(ConversaConta.id), index=True)
+    meta_id: Mapped[str | None] = mapped_column(String(191))
+
+
 class Entrega(ChatBase):
     __tablename__ = "crm_whatsapp_entregas"
 
+    meta_id: Mapped[str] = mapped_column(String(191), primary_key=True)
+    estado: Mapped[str] = mapped_column(String(16))
+    ordem: Mapped[int] = mapped_column(Integer)
+
+
+class EntregaConta(ChatBase):
+    __tablename__ = "crm_conta_entregas"
+    conta: Mapped[str] = mapped_column(String(36), primary_key=True)
     meta_id: Mapped[str] = mapped_column(String(191), primary_key=True)
     estado: Mapped[str] = mapped_column(String(16))
     ordem: Mapped[int] = mapped_column(Integer)
@@ -141,30 +178,42 @@ def sessoes_principais():
     return session_factory
 
 
+def _modelos():
+    return (ConversaConta, MensagemConta) if conta_whatsapp.get() else (Conversa, Mensagem)
+
+
+def _escopo():
+    conta = conta_whatsapp.get()
+    return {"conta": conta} if conta else {}
+
+
 def _contato(db: Session, telefone: str, bsuid: str, conversa_id: str | None):
+    conversa, _ = _modelos()
+    consulta = select(conversa).filter_by(**_escopo())
     registro = None
     if telefone:
-        registro = db.scalar(select(Conversa).where(Conversa.telefone == telefone))
+        registro = db.scalar(consulta.where(conversa.telefone == telefone))
     if not registro and bsuid:
-        registro = db.scalar(select(Conversa).where(Conversa.bsuid == bsuid))
+        registro = db.scalar(consulta.where(conversa.bsuid == bsuid))
     if not registro and conversa_id:
-        registro = db.get(Conversa, conversa_id)
+        registro = db.scalar(consulta.where(conversa.id == conversa_id))
     return registro
 
 
 def registrar_mensagem(*, telefone="", bsuid="", conversa_id=None, nome="", texto, direcao,
                        meta_id=None, instante=None, tipo="text"):
     factory = sessoes()
+    modelo, mensagens = _modelos()
     for tentativa in range(2):
         try:
             with factory.begin() as db:
-                ja_registrada = db.scalar(select(Mensagem).where(Mensagem.meta_id == meta_id)) if meta_id else None
+                ja_registrada = db.scalar(select(mensagens).filter_by(meta_id=meta_id, **_escopo())) if meta_id else None
                 if ja_registrada:
                     return ja_registrada.conversa_id, ja_registrada.id, False
                 conversa = _contato(db, telefone, bsuid, conversa_id)
                 if not conversa:
-                    identificador = telefone or bsuid
-                    conversa = Conversa(id=identificador, nome=(nome or telefone or "Contato do WhatsApp")[:255])
+                    identificador = str(uuid4()) if conta_whatsapp.get() else telefone or bsuid
+                    conversa = modelo(**_escopo(), id=identificador, nome=(nome or telefone or "Contato do WhatsApp")[:255])
                     db.add(conversa)
                 elif nome and conversa.nome in (conversa.id, conversa.telefone, "Contato do WhatsApp"):
                     conversa.nome = nome[:255]
@@ -173,7 +222,8 @@ def registrar_mensagem(*, telefone="", bsuid="", conversa_id=None, nome="", text
                 if bsuid:
                     conversa.bsuid = bsuid
                 db.flush()
-                mensagem = Mensagem(
+                mensagem = mensagens(
+                    **_escopo(),
                     conversa_id=conversa.id, meta_id=meta_id, direcao=direcao, texto=texto, tipo=tipo,
                     instante=int(time.time()) if instante is None else instante,
                 )
@@ -189,16 +239,18 @@ def registrar_entrega(meta_id: str, estado: str):
     ordem = ORDEM_ENTREGA.get(estado)
     if not meta_id or ordem is None:
         return
+    modelo = EntregaConta if conta_whatsapp.get() else Entrega
+    chave = dict(meta_id=meta_id, **_escopo())
     factory = sessoes()
     for tentativa in range(2):
         try:
             with factory.begin() as db:
-                entrega = db.get(Entrega, meta_id)
+                entrega = db.get(modelo, chave)
                 if entrega is None:
-                    db.add(Entrega(meta_id=meta_id, estado=estado, ordem=ordem))
+                    db.add(modelo(**chave, estado=estado, ordem=ordem))
                 else:
-                    db.query(Entrega).filter(Entrega.meta_id == meta_id, Entrega.ordem < ordem).update(
-                        {Entrega.estado: estado, Entrega.ordem: ordem}, synchronize_session=False
+                    db.query(modelo).filter_by(**chave).filter(modelo.ordem < ordem).update(
+                        {modelo.estado: estado, modelo.ordem: ordem}, synchronize_session=False
                     )
             return
         except IntegrityError:
@@ -221,25 +273,33 @@ def _mensagem_publica(mensagem: Mensagem, estado: str | None):
 
 
 def _consultar_conversas(conversa_id: str | None, resumo: bool):
-    ult_id = (select(Mensagem.id).where(Mensagem.conversa_id == Conversa.id)
-              .order_by(Mensagem.instante.desc(), Mensagem.id.desc()).limit(1).correlate(Conversa).scalar_subquery())
-    recebido = Mensagem.conversa_id == Conversa.id, Mensagem.direcao == "received"
-    ult_recebida = (select(func.max(Mensagem.instante)).where(*recebido)
-                    .correlate(Conversa).scalar_subquery())
-    novas = (select(func.count(Mensagem.id)).where(*recebido, Mensagem.id > Conversa.lida_ate)
-             .correlate(Conversa).scalar_subquery())
-    query = (select(Conversa, Mensagem, novas, ult_recebida)
-             .outerjoin(Mensagem, Mensagem.id == ult_id)
-             .order_by(Mensagem.instante.desc(), Mensagem.id.desc()))
+    conta = conta_whatsapp.get()
+    contatos, historico_modelo = _modelos()
+    entregas = EntregaConta if conta else Entrega
+    ult_id = (select(historico_modelo.id).where(historico_modelo.conversa_id == contatos.id)
+              .order_by(historico_modelo.instante.desc(), historico_modelo.id.desc()).limit(1).correlate(contatos).scalar_subquery())
+    recebido = historico_modelo.conversa_id == contatos.id, historico_modelo.direcao == "received"
+    ult_recebida = (select(func.max(historico_modelo.instante)).where(*recebido)
+                    .correlate(contatos).scalar_subquery())
+    novas = (select(func.count(historico_modelo.id)).where(*recebido, historico_modelo.id > contatos.lida_ate)
+             .correlate(contatos).scalar_subquery())
+    query = (select(contatos, historico_modelo, novas, ult_recebida)
+             .outerjoin(historico_modelo, historico_modelo.id == ult_id)
+             .order_by(historico_modelo.instante.desc(), historico_modelo.id.desc()))
+    if conta:
+        query = query.where(contatos.conta == conta)
     if conversa_id is not None:
-        query = query.where(Conversa.id == conversa_id)
+        query = query.where(contatos.id == conversa_id)
     with sessoes()() as db:
         registros = db.execute(query).all()
         mensagens = {}
         if not resumo and registros:
             ids = [conversa.id for conversa, *_ in registros]
-            historico = (select(Mensagem, Entrega.estado).outerjoin(Entrega, Entrega.meta_id == Mensagem.meta_id)
-                         .where(Mensagem.conversa_id.in_(ids)).order_by(Mensagem.instante, Mensagem.id))
+            vinculo = entregas.meta_id == historico_modelo.meta_id
+            if conta:
+                vinculo &= entregas.conta == conta
+            historico = (select(historico_modelo, entregas.estado).outerjoin(entregas, vinculo)
+                         .where(historico_modelo.conversa_id.in_(ids)).order_by(historico_modelo.instante, historico_modelo.id))
             for mensagem, estado in db.execute(historico):
                 mensagens.setdefault(mensagem.conversa_id, []).append(_mensagem_publica(mensagem, estado))
         agora = int(time.time())
@@ -273,17 +333,18 @@ def obter_conversa(conversa_id: str):
 
 def marcar_como_lida(conversa_id: str, mensagem_id: int):
     with sessoes().begin() as db:
-        mensagem = db.get(Mensagem, mensagem_id)
+        contatos, mensagens = _modelos()
+        mensagem = db.scalar(select(mensagens).filter_by(id=mensagem_id, **_escopo()))
         if not mensagem or mensagem.conversa_id != conversa_id:
             return
-        db.query(Conversa).filter(Conversa.id == conversa_id, Conversa.lida_ate < mensagem_id).update(
-            {Conversa.lida_ate: mensagem_id}, synchronize_session=False
+        db.query(contatos).filter_by(id=conversa_id, **_escopo()).filter(contatos.lida_ate < mensagem_id).update(
+            {contatos.lida_ate: mensagem_id}, synchronize_session=False
         )
 
 
 def pausar_ia(conversa_id: str, pausada: bool):
     with sessoes().begin() as db:
-        conversa = db.get(Conversa, conversa_id)
+        conversa = _contato(db, "", "", conversa_id)
         if not conversa:
             return False
         conversa.ia_pausada = pausada

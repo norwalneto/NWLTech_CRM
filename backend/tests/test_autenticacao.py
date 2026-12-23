@@ -143,7 +143,7 @@ class AutenticacaoTests(unittest.TestCase):
         self.assertEqual(self.cliente.post("/api/buscar", headers=MUTACAO, json={"nicho": "teste"}).status_code, 403)
         self.assertEqual(self.cliente.get("/api/ia/config").status_code, 200)
         self.assertEqual(self.cliente.get("/api/whatsapp/config").status_code, 200)
-        self.assertEqual(self.cliente.post("/api/whatsapp/config", headers=MUTACAO, json={}).status_code, 403)
+        self.assertEqual(self.cliente.post("/api/whatsapp/config", headers=MUTACAO, json={"waba_id": "12345"}).status_code, 200)
         with patch.dict(os.environ, {"CRM_REVIEW_MODE": "0"}):
             self.assertEqual(self.cliente.get("/api/auth/sessao").status_code, 401)
         with self.store.sessoes().begin() as db:

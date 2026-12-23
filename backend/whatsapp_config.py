@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 import chat_store
-from autenticacao import exigir_admin, exigir_sessao, limitar
+from autenticacao import exigir_sessao, selecionar_conta, limitar, Usuario
 from database import BASE_DIR, modo_revisao
 from segredos import chave_credenciais
 
-router = APIRouter(prefix="/api/whatsapp", dependencies=[Depends(exigir_sessao)])
+router = APIRouter(prefix="/api/whatsapp", dependencies=[Depends(selecionar_conta)])
 PREFERENCIA = "whatsapp_meta"
 SEGREDOS = ("verify_token", "access_token", "app_secret")
 CAMPOS = ("phone_number_id", "waba_id", *SEGREDOS)
@@ -27,7 +27,14 @@ class ConfigWhatsAppRequest(BaseModel):
     app_secret: SecretStr | None = Field(default=None, min_length=16, max_length=256)
 
 
+def _preferencia():
+    conta = chat_store.conta_whatsapp.get()
+    return f"{PREFERENCIA}:{conta}" if conta else PREFERENCIA
+
+
 def _ambiente(campo):
+    if chat_store.conta_whatsapp.get():
+        return ""
     prefixo = "CRM_REVIEW_WHATSAPP_" if modo_revisao() else "WHATSAPP_"
     return os.getenv(prefixo + campo.upper(), "").strip()
 
@@ -43,7 +50,7 @@ def _config_local():
 
 
 def carregar_config_meta():
-    dados = {**_config_local(), **chat_store.ler_preferencia(PREFERENCIA)}
+    dados = {**_config_local(), **chat_store.ler_preferencia(_preferencia())}
     config = {}
     for campo in CAMPOS:
         fornecido = _ambiente(campo)
@@ -71,7 +78,9 @@ def graph_versao() -> str:
 
 def _config_publica():
     cfg = carregar_config_meta()
+    conta = chat_store.conta_whatsapp.get()
     return {
+        "webhook": f"/api/webhook/whatsapp/{conta}" if conta else "/webhook",
         "sucesso": True,
         "phone_number_id": cfg["phone_number_id"], "waba_id": cfg["waba_id"],
         "configurados": {campo: bool(cfg[campo]) for campo in CAMPOS},
@@ -84,12 +93,14 @@ def obter_config_whatsapp():
     return _config_publica()
 
 
-@router.post("/config", dependencies=[Depends(exigir_admin)])
-def salvar_config_whatsapp(req: ConfigWhatsAppRequest):
+@router.post("/config")
+def salvar_config_whatsapp(req: ConfigWhatsAppRequest, usuario: Usuario = Depends(exigir_sessao)):
+    if usuario.papel != "admin" and not chat_store.conta_whatsapp.get():
+        raise HTTPException(403, "Crie uma conta individual para configurar seu WhatsApp.")
     valores = {campo: getattr(req, campo) for campo in CAMPOS if getattr(req, campo) is not None}
     if any(_ambiente(campo) for campo in valores):
         raise HTTPException(409, "Edite no Railway os campos fornecidos pelo ambiente.")
-    atual = chat_store.ler_preferencia(PREFERENCIA)
+    atual = chat_store.ler_preferencia(_preferencia())
     for campo in SEGREDOS:
         segredo = valores.pop(campo, None)
         if segredo is not None:
@@ -102,13 +113,13 @@ def salvar_config_whatsapp(req: ConfigWhatsAppRequest):
                 raise HTTPException(503, "Configure CRM_CREDENTIALS_KEY no backend para salvar segredos.") from exc
             atual.pop(campo, None)
     atual.update(valores)
-    chat_store.salvar_preferencia(PREFERENCIA, atual)
+    chat_store.salvar_preferencia(_preferencia(), atual)
     return _config_publica()
 
 
 @router.post("/config/testar")
 def testar_config_whatsapp():
-    limitar("meta-config-testar", 12, 900)
+    limitar("meta-config-testar:" + _preferencia(), 12, 900)
     cfg = carregar_config_meta()
     if not all(cfg[campo] for campo in ("phone_number_id", "waba_id", "access_token")):
         raise HTTPException(409, "Preencha o ID do telefone, o ID da conta e o token de acesso.")

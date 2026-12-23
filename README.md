@@ -12,9 +12,11 @@ Ao publicar numa instalação que usava a senha compartilhada do gateway, config
 
 ## Acesso temporário para o App Review
 
-Configure `CRM_REVIEW_DEMO_PASSWORD_HASH` no backend com o hash gerado por `python backend/contas.py gerar-hash`. O caminho `/revisao/login` usa o usuário `admin` com permissões de revisor. A conta vale por 14 dias a partir da criação ou da troca desse hash.
+Configure `CRM_REVIEW_DEMO_PASSWORD_HASH` no backend com o hash gerado por `python backend/contas.py gerar-hash`. O caminho `/revisao/login` permite entrar como `admin` com permissões de revisor. Em `/revisao/cadastro`, a pessoa pode criar seu usuário de teste e escolher uma senha de pelo menos 8 caracteres. As contas de revisão expiram em 14 dias. Use `CRM_REVIEW_SIGNUP=0` para fechar o cadastro público da demonstração.
 
 Com MySQL, o backend usa o banco `nwl_crm_revisao_meta` no mesmo servidor. Uma instalação com banco de revisão próprio pode indicar sua URL em `CRM_REVIEW_DATABASE_URL`. Preencha as variáveis `CRM_REVIEW_WHATSAPP_*` com os dados da conta de teste e `CRM_REVIEW_RECIPIENTS` com os números autorizados. Na Meta, use o callback `/revisao/webhook` no domínio público do frontend.
+
+O Buscador exige o perfil de administrador na produção e um e-mail incluído em `CRM_SEARCH_ALLOWED_EMAILS`. Defina essa variável no backend com os e-mails autorizados separados por vírgula.
 
 ## Conversas do WhatsApp
 

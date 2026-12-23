@@ -35,7 +35,7 @@ class DemonstracaoTests(unittest.TestCase):
         self.assertEqual(self._entrar("", "admin", SENHA_TESTE).status_code, 401)
         retorno = self._entrar("/revisao", "admin", SENHA_TESTE)
         self.assertEqual(retorno.status_code, 200, retorno.text)
-        self.assertEqual(retorno.json(), {"email": "admin", "papel": "revisor", "revisao": True})
+        self.assertEqual(retorno.json(), {"email": "admin", "papel": "revisor", "revisao": True, "pode_buscar": False})
         self.assertIn(COOKIE_DEMONSTRACAO, self.cliente.cookies)
         self.assertEqual(self.cliente.get("/api/auth/sessao").status_code, 401)
         self.assertEqual(self.cliente.get("/api/whatsapp/conversas").status_code, 401)
@@ -48,7 +48,7 @@ class DemonstracaoTests(unittest.TestCase):
                                   json={"senha_atual": SENHA_TESTE, "nova_senha": "outra-senha-ficticia"})
         self.assertEqual(senha.status_code, 403)
         self.assertEqual(self.cliente.get("/revisao/api/auth/opcoes").json(),
-                         {"cadastro": False, "recuperacao": False})
+                         {"cadastro": True, "recuperacao": False})
 
         self.assertEqual(self._entrar("", EMAIL_ADMIN, SENHA_ADMIN).status_code, 200)
         self.assertIn(COOKIE, self.cliente.cookies)
@@ -57,6 +57,48 @@ class DemonstracaoTests(unittest.TestCase):
         self.assertEqual(self.cliente.post("/revisao/api/auth/sair", headers=MUTACAO).status_code, 204)
         self.assertEqual(self.cliente.get("/revisao/api/auth/sessao").status_code, 401)
         self.assertEqual(self.cliente.get("/api/auth/sessao").status_code, 200)
+
+    def test_cadastro_com_usuario_e_senha_funciona_sem_smtp(self):
+        rota = "/revisao/api/auth/registrar"
+        opcoes = self.cliente.get("/api/auth/opcoes").json()
+        self.assertTrue(opcoes["demonstracao"])
+        self.assertTrue(opcoes["cadastro_demonstracao"])
+
+        self.assertEqual(self.cliente.post(rota, json={"usuario": "Revisor.Meta", "senha": "Teste123"}).status_code, 403)
+        self.assertEqual(self.cliente.post(rota, headers=MUTACAO,
+                                          json={"usuario": "dono@example.com", "senha": "Teste123"}).status_code, 422)
+        self.assertEqual(self.cliente.post(rota, headers=MUTACAO,
+                                          json={"usuario": "Revisor.Meta", "senha": "curta"}).status_code, 422)
+        self.assertEqual(self.cliente.post(rota, headers=MUTACAO,
+                                          json={"usuario": "ADMIN", "senha": "Teste123"}).status_code, 409)
+        cadastro = {"usuario": " Revisor.Meta ", "senha": "Teste123", "papel": "admin"}
+        retorno = self.cliente.post(rota, headers=MUTACAO, json=cadastro)
+        self.assertEqual(retorno.status_code, 201, retorno.text)
+        self.assertEqual(retorno.json(), {"usuario": "revisor.meta"})
+        self.assertEqual(self.cliente.post(rota, headers=MUTACAO, json=cadastro).status_code, 409)
+        self.assertEqual(self.cliente.post("/api/auth/registrar", headers=MUTACAO, json=cadastro).status_code, 404)
+
+        acesso = self.cliente.post("/revisao/api/auth/login", headers=MUTACAO,
+                                   json={"usuario": "Revisor.Meta", "senha": "Teste123"})
+        self.assertEqual(acesso.status_code, 200, acesso.text)
+        self.assertEqual(acesso.json()["papel"], "revisor")
+        self.assertFalse(acesso.json()["pode_buscar"])
+        self.assertEqual(self.cliente.post("/api/buscar", headers=MUTACAO, json={"nicho": "x"}).status_code, 401)
+        self.assertEqual(self.cliente.post("/revisao/api/buscar", headers=MUTACAO, json={}).status_code, 404)
+        self.assertEqual(self.cliente.post("/revisao/api/auth/senha", headers=MUTACAO,
+                                          json={"senha_atual": "Teste123", "nova_senha": "Outro456"}).status_code, 204)
+        self.assertEqual(self.cliente.get("/revisao/api/auth/sessao").status_code, 401)
+        acesso = self.cliente.post("/revisao/api/auth/login", headers=MUTACAO,
+                                   json={"usuario": "revisor.meta", "senha": "Outro456"})
+        self.assertEqual(acesso.status_code, 200)
+
+    def test_pode_fechar_o_cadastro_sem_bloquear_o_login(self):
+        with patch.dict(os.environ, {"CRM_REVIEW_SIGNUP": "0"}):
+            self.assertFalse(self.cliente.get("/api/auth/opcoes").json()["cadastro_demonstracao"])
+            self.assertFalse(self.cliente.get("/revisao/api/auth/opcoes").json()["cadastro"])
+            self.assertEqual(self.cliente.post("/revisao/api/auth/registrar", headers=MUTACAO,
+                                              json={"usuario": "revisor01", "senha": "Teste123"}).status_code, 403)
+            self.assertEqual(self._entrar("/revisao", "admin", SENHA_TESTE).status_code, 200)
 
     def test_banco_invalido_deixa_a_demonstracao_indisponivel(self):
         from main import demonstracao

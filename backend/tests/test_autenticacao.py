@@ -58,6 +58,19 @@ class AutenticacaoTests(unittest.TestCase):
         self.assertNotIn(codigo, resposta.text)
         return codigo
 
+    def test_buscador_exige_admin_e_email_da_lista(self):
+        self.assertEqual(self.login().status_code, 200)
+        with patch.dict(os.environ, {"CRM_REVIEW_MODE": "0", "CRM_SEARCH_ALLOWED_EMAILS": "outro@example.com"}):
+            self.assertFalse(self.cliente.get("/api/auth/sessao").json()["pode_buscar"])
+            bloqueio = self.cliente.post("/api/buscar", headers=MUTACAO, json={"nicho": "teste", "cidade": "Recife"})
+            self.assertEqual(bloqueio.status_code, 403)
+
+        with patch.dict(os.environ, {"CRM_REVIEW_MODE": "0", "CRM_SEARCH_ALLOWED_EMAILS": f" OUTRO@EXAMPLE.COM, {EMAIL_ADMIN} "}):
+            self.assertTrue(self.cliente.get("/api/auth/sessao").json()["pode_buscar"])
+            valida = self.cliente.post("/api/buscar", headers=MUTACAO, json={"nicho": ""})
+            self.assertEqual(valida.status_code, 400)
+            self.assertIn("palavra-chave", valida.json()["detail"])
+
     def test_migracao_preserva_senha_inicial_e_exige_admin_para_publicar(self):
         import autenticacao as auth
 

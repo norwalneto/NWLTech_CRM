@@ -46,7 +46,7 @@
             <header class="painel-cabecalho">
                 <h1 id="painel-titulo">Visão geral</h1>
                 <div class="painel-acoes">
-                    <button type="button" class="btn-sm" data-action="aba" data-aba="buscador">
+                    <button type="button" class="btn-sm" data-action="aba" data-aba="buscador" data-buscador>
                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar leads
                     </button>
                     <button type="button" class="btn-primary" data-action="novo-cliente">
@@ -107,7 +107,7 @@
         </section>
 
         <!-- ABA 1: BUSCADOR -->
-        <section id="tab-buscador" data-admin class="tab-content">
+        <section id="tab-buscador" data-admin data-buscador class="tab-content">
             <h2><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscador de Leads</h2>
             <p class="subtitle">Minere estabelecimentos via Google Maps direto para o seu CRM.</p>
             
@@ -567,7 +567,7 @@
                                 <label for="conta-senha-confirmacao">Confirme a nova senha</label>
                                 <input type="password" id="conta-senha-confirmacao" autocomplete="new-password" minlength="14" maxlength="128" required>
                             </div>
-                            <p class="desc-sm">Escolha pelo menos 14 caracteres. Você vai entrar de novo depois de salvar.</p>
+                            <p id="conta-senha-ajuda" class="desc-sm">Escolha pelo menos 14 caracteres. Você vai entrar de novo depois de salvar.</p>
                             <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Alterar senha</button></div>
                         </form>
                     </details>
@@ -683,7 +683,7 @@
 
     <!-- Navegação Inferior Fixa (Mobile) -->
     <nav class="bottom-nav">
-        <button id="nav-buscador" data-admin class="nav-item" data-action="aba" data-aba="buscador">
+        <button id="nav-buscador" data-admin class="nav-item" data-action="aba" data-aba="buscador" data-buscador>
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
             <span>Buscador</span>
         </button>
@@ -711,10 +711,10 @@
 
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
-    <script src="/js/conta.js?v=20261223-6" defer></script>
-    <script src="/js/app.js?v=20261223-6" defer></script>
+    <script src="/js/conta.js?v=20261223-7" defer></script>
+    <script src="/js/app.js?v=20261223-7" defer></script>
     <script src="/js/whatsapp.js?v=20261223-4" defer></script>
     <script src="/js/atendimento-ia.js?v=20261223-4" defer></script>
-    <script src="/js/ajustes.js?v=20261223-6" defer></script>
+    <script src="/js/ajustes.js?v=20261223-7" defer></script>
 </body>
 </html>

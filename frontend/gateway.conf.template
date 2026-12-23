@@ -41,6 +41,30 @@ server {
         try_files /login.html =404;
     }
 
+    location = /privacidade {
+        try_files /privacidade.html =404;
+    }
+
+    location = /privacidade/ {
+        return 308 /privacidade;
+    }
+
+    location = /exclusao-de-dados {
+        try_files /exclusao-de-dados.html =404;
+    }
+
+    location = /exclusao-de-dados/ {
+        return 308 /exclusao-de-dados;
+    }
+
+    location = /termos {
+        try_files /termos.html =404;
+    }
+
+    location = /termos/ {
+        return 308 /termos;
+    }
+
     location = /index.html {
         return 308 /;
     }

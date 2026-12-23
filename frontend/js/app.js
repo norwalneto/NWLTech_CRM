@@ -1,28 +1,18 @@
-const API_NO_MESMO_DOMINIO = window.NWL_CRM_SAME_ORIGIN === true;
-const URL_PADRAO_BACKEND = API_NO_MESMO_DOMINIO
-    ? window.location.origin
-    : "https://nwltechcrm-production.up.railway.app";
-let API_URL = API_NO_MESMO_DOMINIO
-    ? URL_PADRAO_BACKEND
-    : localStorage.getItem("nwl_backend_url") || URL_PADRAO_BACKEND;
+let contaCRM = null;
 let LEADS_CACHE = [];
 let clienteSelecionadoId = "";
 const clientesViewport = window.matchMedia("(max-width: 767px)");
 
-async function apiCRM(caminho, opcoes = {}) {
-    const resposta = await fetch(`${API_URL}${caminho}`, { cache: "no-store", ...opcoes });
-    const dados = await resposta.json().catch(() => null);
-    if (!resposta.ok || dados?.sucesso === false || dados === null) {
-        const mensagem = typeof dados?.detail === "string" ? dados.detail : `Falha na comunicação (HTTP ${resposta.status}).`;
-        const erro = new Error(mensagem);
-        erro.status = resposta.status;
+async function apiCRM(caminho, opcoes) {
+    try {
+        return await chamarCRM(caminho, opcoes);
+    } catch (erro) {
+        if (erro.status === 401) {
+            document.getElementById("crm-app").hidden = true;
+            window.location.replace("/login?expirada=1");
+        }
         throw erro;
     }
-    return dados;
-}
-
-function jsonCRM(metodo, dados, headers = {}) {
-    return { method: metodo, headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(dados) };
 }
 
 function mostrarFeedback(id, texto = "", variante = "") {
@@ -62,23 +52,6 @@ function siteInformado(lead) {
     return lead.tem_site === true || Boolean(lead.website?.trim());
 }
 
-function aplicarUrlNoInput() {
-    const backendInput = document.getElementById("config-backend-url");
-    backendInput.value = API_URL;
-    backendInput.readOnly = API_NO_MESMO_DOMINIO;
-    document.getElementById("config-salvar-url").classList.toggle("hidden", API_NO_MESMO_DOMINIO);
-
-    const webhookInput = document.getElementById("config-webhook-url");
-    webhookInput.value = API_NO_MESMO_DOMINIO ? "" : `${API_URL}/webhook`;
-    webhookInput.placeholder = API_NO_MESMO_DOMINIO ? "Webhook público ainda não configurado" : "";
-    carregarConfiguracoesMetaSalvas();
-}
-
-function escaparAspas(valor) {
-    return String(valor ?? "").replace(/[\\'"<>&\u0000-\u001f\u2028\u2029]/g,
-        caractere => "\\u" + caractere.charCodeAt(0).toString(16).padStart(4, "0"));
-}
-
 function escaparHtml(valor) {
     return String(valor ?? "").replace(/[&<>"']/g, caractere => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -95,10 +68,9 @@ async function verificarConexao() {
     const dot = document.getElementById("status-dot");
     const label = document.getElementById("status-text");
     try {
-        const dados = await apiCRM(API_NO_MESMO_DOMINIO ? "/backend-status" : "/");
+        const dados = await apiCRM("/api/status");
         dot.className = "dot online";
         label.textContent = dados.banco_railway_conectado ? "Online" : "Online · Armazenamento local";
-        carregarLeads();
     } catch {
         dot.className = "dot offline";
         label.textContent = "Backend indisponível";
@@ -106,70 +78,8 @@ async function verificarConexao() {
     }
 }
 
-function salvarConfiguracoes() {
-    if (API_NO_MESMO_DOMINIO) return;
-
-    const input = document.getElementById("config-backend-url");
-    let url = input.value.trim() || URL_PADRAO_BACKEND;
-    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
-    try {
-        const validada = new URL(url);
-        if (validada.username || validada.password) throw new Error();
-        API_URL = url.replace(/\/+$/, "");
-    } catch {
-        alert("Informe uma URL válida do backend.");
-        return;
-    }
-    localStorage.setItem("nwl_backend_url", API_URL);
-    reiniciarConexaoWhatsApp();
-    fecharSessaoIA();
-    aplicarUrlNoInput();
-    verificarConexao();
-}
-
-async function carregarConfiguracoesMetaSalvas() {
-    let legado = {};
-    try {
-        legado = JSON.parse(localStorage.getItem("nwl_meta_config") || "{}") || {};
-    } catch {
-        localStorage.removeItem("nwl_meta_config");
-    }
-    try {
-        const cfg = await apiCRM("/api/whatsapp/config");
-        document.getElementById("config-phone-number-id").value = cfg.phone_number_id || legado.phone_number_id || "";
-        document.getElementById("config-waba-id").value = cfg.waba_id || legado.waba_id || "";
-        document.getElementById("config-verify-token").value = legado.verify_token || "";
-        document.getElementById("config-access-token").value = cfg.access_token_configurado ? "" : (legado.access_token || "");
-        mostrarFeedback("meta-config-feedback", cfg.access_token_configurado ? "Token configurado no backend." : "");
-    } catch (erro) {
-        mostrarFeedback("meta-config-feedback", erro.message, "erro");
-    }
-}
-
-async function salvarConfiguracoesMeta() {
-    const payload = {
-        verify_token: document.getElementById("config-verify-token").value.trim(),
-        phone_number_id: document.getElementById("config-phone-number-id").value.trim(),
-        waba_id: document.getElementById("config-waba-id").value.trim(),
-        access_token: document.getElementById("config-access-token").value.trim(),
-    };
-    const chave = document.getElementById("meta-admin-token").value.trim() || tokenAdminIA();
-    try {
-        const headers = chave ? cabecalhosAdmin(chave) : {};
-        await apiCRM("/api/whatsapp/config", jsonCRM("POST", payload, headers));
-        localStorage.removeItem("nwl_meta_config");
-        document.getElementById("config-access-token").value = "";
-        document.getElementById("config-verify-token").value = "";
-        document.getElementById("meta-admin-token").value = "";
-        mostrarFeedback("meta-config-feedback", "Configurações salvas no backend.", "sucesso");
-        carregarTemplatesMeta();
-    } catch (erro) {
-        if (erro.status === 401) document.getElementById("meta-admin-box").hidden = false;
-        mostrarFeedback("meta-config-feedback", erro.message, "erro");
-    }
-}
-
-function mudarAba(abaId, elemento = document.getElementById(`nav-${abaId}`)) {
+function mudarAba(abaId, elemento = document.getElementById(abaId === "chat" ? "nav-whatsapp" : `nav-${abaId}`)) {
+    if (!contaCRM || (contaCRM.papel !== "admin" && !["chat", "config"].includes(abaId))) return;
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
     document.querySelectorAll(".nav-item, .painel-entrada").forEach(el => {
         el.classList.remove("active");
@@ -180,7 +90,8 @@ function mudarAba(abaId, elemento = document.getElementById(`nav-${abaId}`)) {
     elemento?.setAttribute("aria-current", "page");
 
     if (["painel", "kanban", "clientes"].includes(abaId)) carregarLeads();
-    if (abaId === "config") aplicarUrlNoInput();
+    if (abaId === "config") mostrarAjustes();
+    if (abaId === "ia") abrirAjustesIA();
     if (abaId === "chat") {
         carregarTemplatesMeta();
         carregarConversasWhatsApp();
@@ -216,24 +127,9 @@ function executarBusca() {
     if (box) box.classList.remove("hidden");
     if (msg) msg.innerText = "Minerando leads... Aguarde.";
 
-    fetch(`${API_URL}/api/buscar`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            nicho,
-            estado,
-            cidade,
-            max_resultados: parseInt(max_resultados, 10) || 20,
-            apenas_sem_site
-        })
-    })
-    .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            throw new Error(data.detail || `Erro HTTP ${res.status}`);
-        }
-        return data;
-    })
+    apiCRM("/api/buscar", jsonCRM("POST", {
+        nicho, estado, cidade, max_resultados: parseInt(max_resultados, 10) || 20, apenas_sem_site,
+    }))
     .then(data => {
         if (data.sucesso) {
             if (msg) {
@@ -257,12 +153,8 @@ function executarBusca() {
 
 // Buscar leads do backend e atualizar Kanban + Clientes
 function carregarLeads() {
-    fetch(`${API_URL}/api/leads`)
-        .then(async res => {
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.detail || `Erro HTTP ${res.status}`);
-            return data;
-        })
+    if (contaCRM?.papel !== "admin") return;
+    apiCRM("/api/leads")
         .then(data => atualizarLeadsNaTela(Array.isArray(data.leads) ? data.leads : []))
         .catch(err => {
             mostrarFeedback("painel-feedback", "Não foi possível atualizar os leads.", "erro");
@@ -352,7 +244,7 @@ function renderizarKanban(leads) {
         }
 
         contadores[status]++;
-        const leadIdSeguro = escaparAspas(lead.id || lead.place_id || "");
+        const leadIdSeguro = escaparHtml(lead.id || lead.place_id || "");
         const nomeSeguro = escaparHtml(lead.nome || "Sem Nome");
         const cidadeSegura = escaparHtml(lead.cidade || "");
         const nichoSeguro = escaparHtml(lead.nicho || "");
@@ -374,11 +266,11 @@ function renderizarKanban(leads) {
                 ${contato
                     ? `<button type="button" class="btn-sm" data-whatsapp-lead="${idWhatsApp}" aria-label="Abrir conversa no CRM"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></button>`
                     : ""}
-                ${status !== "PENDENTE" ? `<button class="btn-sm" onclick="mudarStatusLead('${leadIdSeguro}', 'PENDENTE')">Pend.</button>` : ""}
-                ${status !== "CONTATO" ? `<button class="btn-sm" onclick="mudarStatusLead('${leadIdSeguro}', 'CONTATO')">Contato</button>` : ""}
-                ${status !== "FECHADO" ? `<button class="btn-sm" onclick="mudarStatusLead('${leadIdSeguro}', 'FECHADO')">Fechado</button>` : ""}
-                <button class="btn-sm" onclick="abrirModalEditarLead('${leadIdSeguro}')">Editar</button>
-                <button class="btn-sm" onclick="excluirLead('${leadIdSeguro}')">Excluir</button>
+                ${status !== "PENDENTE" ? `<button class="btn-sm" data-action="status-lead" data-id="${leadIdSeguro}" data-status="PENDENTE">Pend.</button>` : ""}
+                ${status !== "CONTATO" ? `<button class="btn-sm" data-action="status-lead" data-id="${leadIdSeguro}" data-status="CONTATO">Contato</button>` : ""}
+                ${status !== "FECHADO" ? `<button class="btn-sm" data-action="status-lead" data-id="${leadIdSeguro}" data-status="FECHADO">Fechado</button>` : ""}
+                <button class="btn-sm" data-action="editar-lead" data-id="${leadIdSeguro}">Editar</button>
+                <button class="btn-sm" data-action="excluir-lead" data-id="${leadIdSeguro}">Excluir</button>
             </div>
         `;
 
@@ -633,14 +525,7 @@ function excluirLead(leadId) {
     if (!leadId) return;
     if (!confirm("Deseja realmente excluir este cliente?")) return;
 
-    fetch(`${API_URL}/api/leads/${encodeURIComponent(leadId)}`, {
-        method: "DELETE"
-    })
-    .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `Erro HTTP ${res.status}`);
-        return data;
-    })
+    apiCRM(`/api/leads/${encodeURIComponent(leadId)}`, { method: "DELETE" })
     .then(() => carregarLeads())
     .catch(err => alert("Erro ao excluir cliente: " + (err.message || "Falha de conexão.")));
 }
@@ -648,14 +533,7 @@ function excluirLead(leadId) {
 function limparLeadsSemTelefone() {
     if (!confirm("Excluir todos os clientes que estão sem telefone?")) return;
 
-    fetch(`${API_URL}/api/leads/limpar-sem-telefone`, {
-        method: "DELETE"
-    })
-    .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `Erro HTTP ${res.status}`);
-        return data;
-    })
+    apiCRM("/api/leads/limpar-sem-telefone", { method: "DELETE" })
     .then(data => {
         alert(`${data.removidos ?? 0} clientes sem telefone removidos.`);
         carregarLeads();
@@ -666,16 +544,7 @@ function limparLeadsSemTelefone() {
 function mudarStatusLead(leadId, novoStatus) {
     if (!leadId) return;
 
-    fetch(`${API_URL}/api/leads/${encodeURIComponent(leadId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status_kanban: novoStatus })
-    })
-    .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `Erro HTTP ${res.status}`);
-        return data;
-    })
+    apiCRM(`/api/leads/${encodeURIComponent(leadId)}`, jsonCRM("PATCH", { status_kanban: novoStatus }))
     .then(() => carregarLeads())
     .catch(err => console.error("Erro ao atualizar status:", err));
 }
@@ -684,68 +553,107 @@ function mudarStatusLead(leadId, novoStatus) {
 // CRIAR MODELO DE MENSAGEM NA META (CONFIGURAÇÕES)
 // ==========================================
 
-function criarModeloMeta() {
-    const nomeInput = document.getElementById("tpl-nome");
-    const catSelect = document.getElementById("tpl-categoria");
-    const langSelect = document.getElementById("tpl-idioma");
-    const corpoInput = document.getElementById("tpl-corpo");
-    const resBox = document.getElementById("tpl-resultado-box");
-    const resMsg = document.getElementById("tpl-resultado-msg");
-
-    const nome = (nomeInput?.value || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
-    const categoria = catSelect?.value || "MARKETING";
-    const idioma = langSelect?.value || "pt_BR";
-    const corpo = (corpoInput?.value || "").trim();
-
-    if (!nome) {
-        alert("Informe o nome do modelo (ex: apresentacao_nwl).");
-        return;
-    }
-    if (!corpo) {
-        alert("Digite o texto da mensagem do modelo.");
-        return;
-    }
-
-    if (resBox) resBox.classList.remove("hidden");
-    if (resMsg) resMsg.innerText = "Enviando modelo para a Meta Cloud API...";
-
-    fetch(`${API_URL}/api/whatsapp/criar-template`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            nome,
-            categoria,
-            idioma,
-            corpo
-        })
-    })
-    .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            throw new Error(data.detail || `Erro HTTP ${res.status}`);
-        }
-        return data;
-    })
-    .then(data => {
-        const statusMeta = data.status_meta || "PENDING";
-        if (resMsg) {
-            resMsg.innerHTML = `<span style="color: var(--accent-green);">Modelo <strong>${escaparHtml(nome)}</strong> criado com sucesso! Status Meta: <strong>${escaparHtml(statusMeta)}</strong>.</span>`;
-        }
-
-        carregarTemplatesMeta();
-
-        if (nomeInput) nomeInput.value = "";
-        if (corpoInput) corpoInput.value = "";
-    })
-    .catch(err => {
-        if (resMsg) {
-            resMsg.innerHTML = `<span style="color: var(--danger);">Erro ao criar modelo: ${escaparHtml(err.message || "Falha de conexão.")}</span>`;
-        }
+function vincularAcoesCRM() {
+    const cliques = {
+        aba: botao => mudarAba(botao.dataset.aba),
+        "subaba-wa": botao => mudarSubAbaWhatsApp(botao.dataset.modo),
+        "filtrar-wa": botao => selecionarFiltroConversa(botao.dataset.filtro),
+        "novo-cliente": () => abrirModalNovoLead(),
+        "fechar-novo-cliente": () => fecharModalNovoLead(),
+        "fechar-edicao-cliente": () => fecharModalEditarLead(),
+        "atualizar-leads": () => carregarLeads(),
+        "salvar-cliente": () => salvarNovoLeadManual(),
+        "limpar-sem-telefone": () => limparLeadsSemTelefone(),
+        "conversar-cliente": () => conversarComClienteSelecionado(),
+        "editar-cliente-ficha": () => abrirModalEditarLead(clienteSelecionadoId, true),
+        "excluir-cliente-ficha": () => excluirLead(clienteSelecionadoId),
+        "editar-lead": botao => abrirModalEditarLead(botao.dataset.id),
+        "excluir-lead": botao => excluirLead(botao.dataset.id),
+        "status-lead": botao => mudarStatusLead(botao.dataset.id, botao.dataset.status),
+        buscar: () => executarBusca(),
+        "buscar-conversa": () => abrirBuscaNovaConversa(),
+        "fechar-busca-conversa": () => fecharBuscaNovaConversa(),
+        "lista-conversas": () => voltarParaListaConversas(),
+        "buscar-historico": () => alternarBuscaHistorico(),
+        "mostrar-modelos": () => alternarGavetaTemplates(),
+        "enviar-modelo": () => enviarTemplateNaConversa(),
+        "pedir-rascunho": () => pedirRascunhoIA(),
+        "pausar-ia": () => alternarPausaIA(),
+        "buscar-destino": () => abrirBuscaDestinoEnvio(),
+        "remover-chave-ia": () => removerChaveIA(),
+        "copiar-webhook": () => copiarWebhook(),
+        "testar-meta": botao => testarConfiguracoesMeta(botao),
+        sair: botao => sairCRM(botao),
+    };
+    const formularios = {
+        "enviar-conversa": () => enviarMensagemConversaAtiva(),
+        "enviar-whatsapp": () => enviarMensagemWhatsApp(),
+        "salvar-ia": () => salvarAjustesIA(),
+        "testar-ia": () => testarAtendimentoIA(),
+        "salvar-edicao-cliente": () => salvarEdicaoLead(),
+        "salvar-meta": salvarConfiguracoesMeta,
+        "criar-modelo": criarModeloMeta,
+        "mudar-senha": mudarSenhaCRM,
+    };
+    const campos = {
+        clientes: () => renderizarClientes(),
+        conversas: () => renderizarConversasWhatsApp(),
+        historico: () => renderizarMensagensConversaAtiva(),
+        mensagem: () => guardarRascunhoWhatsApp(),
+        destino: () => buscarDestinoEnvio(),
+        "modelo-chat": () => atualizarPreviewTemplateChat(),
+        "tipo-envio": () => alternarTipoEnvio(),
+        "nome-modelo": (_, input) => { input.value = input.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"); },
+        "atalho-conversa": atalhoEnvioWhatsApp,
+        "atalho-envio": tecladoBuscaEnvio,
+    };
+    const raiz = document.getElementById("crm-app");
+    raiz.addEventListener("click", evento => {
+        const botao = evento.target.closest("[data-action]");
+        if (botao && Object.hasOwn(cliques, botao.dataset.action)) cliques[botao.dataset.action](botao);
     });
+    raiz.addEventListener("submit", evento => {
+        evento.preventDefault();
+        const acao = evento.target.dataset.submit;
+        if (Object.hasOwn(formularios, acao)) formularios[acao](evento.target);
+    });
+    for (const tipo of ["input", "change", "keydown"]) {
+        raiz.addEventListener(tipo, evento => {
+            const acao = evento.target.dataset[tipo];
+            if (Object.hasOwn(campos, acao)) campos[acao](evento, evento.target);
+        });
+    }
+}
+
+async function iniciarCRM() {
+    const raiz = document.getElementById("crm-app");
+    raiz.hidden = true;
+    try {
+        contaCRM = await apiCRM("/api/auth/sessao");
+    } catch (erro) {
+        if (erro.status !== 401) {
+            mostrarFeedback("crm-erro-inicial", "O CRM está temporariamente indisponível. Atualize a página.", "erro");
+        }
+        return;
+    }
+    mostrarFeedback("crm-erro-inicial");
+    const admin = contaCRM.papel === "admin";
+    document.body.dataset.papel = contaCRM.papel;
+    document.querySelectorAll("[data-admin]").forEach(el => { el.hidden = !admin; });
+    document.getElementById("conta-email").textContent = contaCRM.email;
+    document.getElementById("conta-papel").textContent = admin ? "Administração" : "Conta de revisão";
+    raiz.hidden = false;
+    try {
+        localStorage.removeItem("nwl_meta_config");
+        localStorage.removeItem("nwl_backend_url");
+    } catch {}
+    mudarAba(admin ? "painel" : "chat");
+    verificarConexao();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    verificarConexao();
+    vincularAcoesCRM();
+    iniciarCRM();
     clientesViewport.addEventListener("change", posicionarFichaCliente);
     document.getElementById("lista-clientes").addEventListener("click", event => {
         const item = event.target.closest("[data-cliente-id]");
@@ -758,3 +666,5 @@ document.addEventListener("DOMContentLoaded", () => {
         if (lead && telefoneDoLead(lead)) iniciarConversaComLead(lead.nome, telefoneDoLead(lead));
     });
 });
+
+window.addEventListener("pageshow", evento => { if (evento.persisted) iniciarCRM(); });

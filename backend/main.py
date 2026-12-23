@@ -1,8 +1,10 @@
-import os
+import logging
+from contextlib import asynccontextmanager
 from typing import Optional
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from sqlalchemy.exc import SQLAlchemyError
@@ -20,29 +22,50 @@ from database import (
 )
 from buscador import executar_busca_google_maps, formatar_link_whatsapp
 import atendimento_ia
+import autenticacao
+import cadastro
 import whatsapp
+import whatsapp_config
 
 load_dotenv(BASE_DIR / ".env")
 init_storage()
 
 
-app = FastAPI(
-    title="NWL Tech CRM & Buscador API",
-    version="1.3.0",
-    description="Backend híbrido (CSV Raiz + Railway DB) para Mobile CRM, Buscador e WhatsApp Cloud API",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@asynccontextmanager
+async def lifespan(_app):
+    await run_in_threadpool(autenticacao.inicializar_admin)
+    yield
 
 
+app = FastAPI(title="NWL Tech CRM", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+crm_admin = APIRouter(prefix="/api", dependencies=[Depends(autenticacao.exigir_admin)])
+app.include_router(autenticacao.router)
+app.include_router(cadastro.router)
 app.include_router(whatsapp.router)
+app.include_router(whatsapp_config.router)
+app.include_router(whatsapp.webhook_router)
 app.include_router(atendimento_ia.router)
+logger = logging.getLogger(__name__)
+
+
+@app.middleware("http")
+async def evitar_cache_api(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def campos_invalidos(_request, exc):
+    campos = [str(erro["loc"][-1]) for erro in exc.errors() if erro.get("loc")]
+    return JSONResponse(status_code=422, content={"detail": "Confira os campos informados.", "campos": campos})
+
+
+@app.exception_handler(SQLAlchemyError)
+async def banco_indisponivel(_request, exc):
+    logger.error("Operação de banco indisponível: %s", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": "Banco de dados indisponível. Tente novamente."})
 
 
 class BuscaRequest(BaseModel):
@@ -78,29 +101,16 @@ class AtualizarLeadRequest(BaseModel):
 
 @app.get("/")
 def health_check():
+    return {"status": "online"}
+
+
+@app.get("/api/status", dependencies=[Depends(autenticacao.exigir_sessao)])
+def status_crm():
     init_storage()
-    try:
-        cfg = whatsapp.carregar_config_meta()
-    except (SQLAlchemyError, OSError, ValueError):
-        cfg = {}
-    return {
-        "status": "online",
-        "servico": "NWL Tech CRM Backend",
-        "pasta_raiz_detectada": str(BASE_DIR),
-        "arquivo_csv": str(CSV_PATH),
-        "banco_railway_conectado": database.BANCO_CONECTADO,
-        "tipo_banco": database.TIPO_BANCO_ATIVO,
-        "tabela_leads_criada": database.TABELA_LEADS_CRIADA,
-        "erro_banco": "Banco indisponível" if database.ERRO_CONEXAO_BANCO else None,
-        "apify_api_configurada": bool(
-            os.getenv("APIFY_API_TOKEN") or os.getenv("APIFY_TOKEN")
-        ),
-        "google_api_configurada": bool(os.getenv("GOOGLE_MAPS_API_KEY")),
-        "whatsapp_api_configurada": bool(cfg.get("access_token") and cfg.get("phone_number_id")),
-    }
+    return {"status": "online", "banco_railway_conectado": database.BANCO_CONECTADO}
 
 
-@app.post("/api/buscar")
+@crm_admin.post("/buscar")
 def iniciar_buscador(req: BuscaRequest):
     if not req.nicho.strip():
         raise HTTPException(status_code=400, detail="Informe a palavra-chave (nicho).")
@@ -132,11 +142,12 @@ def iniciar_buscador(req: BuscaRequest):
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erro interno no buscador: {str(e)}")
+    except Exception as exc:
+        logger.warning("Falha no buscador: %s", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="O buscador ficou indisponível. Tente novamente.") from exc
 
 
-@app.get("/api/leads")
+@crm_admin.get("/leads")
 def obter_leads(
     status: Optional[str] = Query(None),
     cidade: Optional[str] = Query(None),
@@ -152,7 +163,7 @@ def obter_leads(
     return {"total": len(leads), "leads": leads}
 
 
-@app.post("/api/leads")
+@crm_admin.post("/leads")
 def adicionar_lead_manual(req: NovoLeadManualRequest):
     if not req.nome.strip():
         raise HTTPException(status_code=400, detail="O nome do lead é obrigatório.")
@@ -197,17 +208,17 @@ def _executar_atualizacao_lead(lead_id: str, body: AtualizarLeadRequest):
     return {"sucesso": True, "lead": atualizado, "leads": listar_leads()}
 
 
-@app.put("/api/leads/{lead_id}")
+@crm_admin.put("/leads/{lead_id}")
 def editar_lead_completo(lead_id: str, body: AtualizarLeadRequest):
     return _executar_atualizacao_lead(lead_id, body)
 
 
-@app.patch("/api/leads/{lead_id}")
+@crm_admin.patch("/leads/{lead_id}")
 def editar_lead_kanban(lead_id: str, body: AtualizarLeadRequest):
     return _executar_atualizacao_lead(lead_id, body)
 
 
-@app.delete("/api/leads/limpar-sem-telefone")
+@crm_admin.delete("/leads/limpar-sem-telefone")
 def limpar_leads_sem_telefone():
     leads = listar_leads()
     removidos = 0
@@ -220,7 +231,7 @@ def limpar_leads_sem_telefone():
     return {"sucesso": True, "removidos": removidos, "leads": listar_leads()}
 
 
-@app.delete("/api/leads/{lead_id}")
+@crm_admin.delete("/leads/{lead_id}")
 def excluir_lead(lead_id: str):
     removido = deletar_lead(lead_id)
     if not removido:
@@ -228,7 +239,7 @@ def excluir_lead(lead_id: str):
     return {"sucesso": True, "leads": listar_leads()}
 
 
-@app.get("/api/leads/exportar/csv")
+@crm_admin.get("/leads/exportar/csv")
 def baixar_csv():
     init_storage()
     sincronizar_banco_para_csv()
@@ -237,3 +248,6 @@ def baixar_csv():
         media_type="text/csv",
         filename="leads.csv",
     )
+
+
+app.include_router(crm_admin)

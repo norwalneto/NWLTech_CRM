@@ -1,19 +1,19 @@
-import base64
-import hmac
 import json
 import logging
 import os
 import re
-from typing import Annotated
 
 import requests
-from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, Header, HTTPException
+from cryptography.fernet import InvalidToken
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 import chat_store
+from autenticacao import exigir_admin
+from segredos import cofre_ia
+from whatsapp_config import segredo_webhook
 
-router = APIRouter(prefix="/api/ia")
+router = APIRouter(prefix="/api/ia", dependencies=[Depends(exigir_admin)])
 logger = logging.getLogger(__name__)
 CHAVE_CONFIG = "openai_atendimento"
 PADRAO_MODELO = "gpt-5-mini"
@@ -57,27 +57,6 @@ class PausaIA(BaseModel):
     pausada: bool
 
 
-def _token_admin():
-    return os.getenv("CRM_ADMIN_TOKEN", "").strip()
-
-
-def autorizar_admin(authorization: Annotated[str, Header()] = ""):
-    esperado = _token_admin()
-    if not esperado:
-        raise HTTPException(503, "Configure CRM_ADMIN_TOKEN nas variáveis do backend para abrir os ajustes de IA.")
-    tipo, _, fornecido = authorization.partition(" ")
-    if tipo.lower() != "bearer" or not hmac.compare_digest(fornecido.encode(), esperado.encode()):
-        raise HTTPException(401, "Chave de administração incorreta.")
-
-
-def _cofre():
-    segredo = _token_admin().encode()
-    if not segredo:
-        raise ValueError("CRM_ADMIN_TOKEN ausente")
-    chave = hmac.digest(segredo, b"NWLTech CRM OpenAI credential v1", "sha256")
-    return Fernet(base64.urlsafe_b64encode(chave))
-
-
 def carregar_config():
     valor = chat_store.ler_preferencia(CHAVE_CONFIG)
     cfg = {
@@ -86,18 +65,18 @@ def carregar_config():
     }
     chave = os.getenv("OPENAI_API_KEY", "").strip()
     origem = "ambiente" if chave else ""
-    if not chave and valor.get("chave_cifrada") and _token_admin():
+    if not chave and valor.get("chave_cifrada"):
         try:
-            chave = _cofre().decrypt(valor["chave_cifrada"].encode()).decode()
+            chave = cofre_ia().decrypt(valor["chave_cifrada"].encode()).decode()
             origem = "crm"
-        except InvalidToken:
+        except (InvalidToken, ValueError):
             pass
     return cfg, chave, origem
 
 
 def config_publica():
     cfg, chave, origem = carregar_config()
-    webhook_assinado = bool(os.getenv("WHATSAPP_APP_SECRET", "").strip())
+    webhook_assinado = bool(segredo_webhook())
     return {
         **{campo: cfg[campo] for campo in ("modelo", "instrucoes", "conhecimento", "exemplos")},
         "automatica": bool(chave and cfg["automatica"] and webhook_assinado),
@@ -106,12 +85,12 @@ def config_publica():
     }
 
 
-@router.get("/config", dependencies=[Depends(autorizar_admin)])
+@router.get("/config")
 def ler_config():
     return config_publica()
 
 
-@router.put("/config", dependencies=[Depends(autorizar_admin)])
+@router.put("/config")
 def atualizar_config(req: AtualizarIA):
     anterior, _, _ = carregar_config()
     valor = req.model_dump(exclude={"chave_api", "remover_chave"})
@@ -122,10 +101,13 @@ def atualizar_config(req: AtualizarIA):
         chave = req.chave_api.get_secret_value().strip()
         if not re.fullmatch(r"sk-[A-Za-z0-9_-]{16,512}", chave):
             raise HTTPException(422, "Informe uma chave válida da API da OpenAI.")
-        chave_cifrada = _cofre().encrypt(chave.encode()).decode()
+        try:
+            chave_cifrada = cofre_ia().encrypt(chave.encode()).decode()
+        except ValueError as exc:
+            raise HTTPException(503, "Configure CRM_CREDENTIALS_KEY no backend para salvar a chave.") from exc
 
-    if req.automatica and not os.getenv("WHATSAPP_APP_SECRET", "").strip():
-        raise HTTPException(409, "Configure WHATSAPP_APP_SECRET para identificar os webhooks da Meta.")
+    if req.automatica and not config_publica()["webhook_assinado"]:
+        raise HTTPException(409, "Configure o App Secret da Meta para identificar os webhooks da Meta.")
     if req.automatica and not (chave_cifrada or os.getenv("OPENAI_API_KEY", "").strip()):
         raise HTTPException(409, "Cadastre a chave da OpenAI antes de ativar as respostas automáticas.")
 
@@ -189,13 +171,13 @@ def sugerir_resposta(cfg: dict, chave: str, mensagens: list[dict]):
     return {"resposta": rascunho[:3500], "transferir": resultado["transferir"]}
 
 
-@router.post("/testar", dependencies=[Depends(autorizar_admin)])
+@router.post("/testar")
 def testar_ia(req: TesteIA):
     cfg, chave, _ = carregar_config()
     return sugerir_resposta(cfg, chave, [{"texto": req.mensagem, "direcao": "received", "tipo": "text"}])
 
 
-@router.post("/conversas/{conversa_id}/sugerir", dependencies=[Depends(autorizar_admin)])
+@router.post("/conversas/{conversa_id}/sugerir")
 def sugerir_na_conversa(conversa_id: str):
     conversa = chat_store.obter_conversa(conversa_id)
     if not conversa:
@@ -204,7 +186,7 @@ def sugerir_na_conversa(conversa_id: str):
     return sugerir_resposta(cfg, chave, conversa["mensagens"])
 
 
-@router.patch("/conversas/{conversa_id}", dependencies=[Depends(autorizar_admin)])
+@router.patch("/conversas/{conversa_id}")
 def mudar_pausa(conversa_id: str, req: PausaIA):
     if not chat_store.pausar_ia(conversa_id, req.pausada):
         raise HTTPException(404, "Conversa não encontrada.")

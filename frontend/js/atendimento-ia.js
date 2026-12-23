@@ -1,37 +1,7 @@
-let iaAdmin = "";
 let iaConfig = null;
-
-function tokenAdminIA() {
-    return iaAdmin;
-}
-
-function cabecalhosAdmin(chave = iaAdmin) {
-    const destino = new URL(API_URL);
-    if (destino.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(destino.hostname)) {
-        throw new Error("Use uma URL HTTPS para enviar credenciais ao backend.");
-    }
-    const nomeCabecalho = API_NO_MESMO_DOMINIO ? "X-CRM-Admin-Authorization" : "Authorization";
-    return { [nomeCabecalho]: `Bearer ${chave}` };
-}
-
-function fecharSessaoIA() {
-    iaAdmin = "";
-    iaConfig = null;
-    document.getElementById("ia-admin-token").value = "";
-    document.getElementById("ia-chave-api").value = "";
-    document.getElementById("ia-conhecimento").value = "";
-    document.getElementById("ia-exemplos").value = "";
-    document.getElementById("ia-resposta-teste").textContent = "";
-    document.getElementById("ia-resposta-teste").hidden = true;
-    document.getElementById("ia-acesso").hidden = false;
-    document.getElementById("ia-painel").hidden = true;
-    mostrarFeedback("ia-feedback");
-    atualizarControlesIAConversa();
-}
 
 function exibirConfigIA(dados) {
     iaConfig = dados;
-    document.getElementById("ia-acesso").hidden = true;
     document.getElementById("ia-painel").hidden = false;
     document.getElementById("ia-modelo").value = dados.modelo;
     document.getElementById("ia-instrucoes").value = dados.instrucoes;
@@ -48,20 +18,15 @@ function exibirConfigIA(dados) {
     auto.disabled = !dados.webhook_assinado;
     document.getElementById("ia-automatica-status").textContent = dados.webhook_assinado
         ? "Use em mensagens recebidas na janela de atendimento. O agente pausa ao encaminhar para uma pessoa."
-        : "Configure WHATSAPP_APP_SECRET no backend para liberar a automação.";
+        : "Informe a chave secreta do app da Meta em Ajustes para liberar a automação.";
     atualizarControlesIAConversa();
 }
 
 async function abrirAjustesIA() {
-    const campo = document.getElementById("ia-admin-token");
-    iaAdmin = campo.value.trim();
     try {
-        const dados = await apiCRM("/api/ia/config", { headers: cabecalhosAdmin() });
-        campo.value = "";
-        exibirConfigIA(dados);
+        exibirConfigIA(await apiCRM("/api/ia/config"));
         mostrarFeedback("ia-feedback");
     } catch (erro) {
-        iaAdmin = "";
         mostrarFeedback("ia-feedback", erro.message, "erro");
     }
 }
@@ -81,7 +46,7 @@ async function salvarAjustesIA(remover = false) {
     if (chave && !remover) dados.chave_api = chave;
     botao.disabled = true;
     try {
-        const salvo = await apiCRM("/api/ia/config", jsonCRM("PUT", dados, cabecalhosAdmin()));
+        const salvo = await apiCRM("/api/ia/config", jsonCRM("PUT", dados));
         exibirConfigIA(salvo);
         mostrarFeedback("ia-feedback", remover ? "Chave removida. Respostas automáticas pausadas." : "Ajustes de IA salvos.", "sucesso");
     } catch (erro) {
@@ -109,7 +74,7 @@ async function testarAtendimentoIA() {
     botao.disabled = true;
     mostrarFeedback("ia-resposta-teste", "Preparando resposta…");
     try {
-        const dados = await apiCRM("/api/ia/testar", jsonCRM("POST", { mensagem }, cabecalhosAdmin()));
+        const dados = await apiCRM("/api/ia/testar", jsonCRM("POST", { mensagem }));
         mostrarFeedback("ia-resposta-teste", dados.resposta + (dados.transferir ? "\n\nEncaminhamento à equipe" : ""));
     } catch (erro) {
         mostrarFeedback("ia-resposta-teste", erro.message, "erro");
@@ -121,7 +86,7 @@ async function testarAtendimentoIA() {
 function atualizarControlesIAConversa() {
     const botao = document.getElementById("wa-ai-pause");
     const conversa = atendimentoWhatsApp.ativa;
-    botao.hidden = !conversa || !iaConfig?.automatica || atendimentoWhatsApp.rascunhos.has(conversa.id);
+    botao.hidden = contaCRM?.papel !== "admin" || !conversa || !iaConfig?.automatica || atendimentoWhatsApp.rascunhos.has(conversa.id);
     botao.textContent = conversa?.ia_pausada ? "Retomar IA" : "Pausar IA";
 }
 
@@ -129,10 +94,6 @@ async function pedirRascunhoIA() {
     const conversa = atendimentoWhatsApp.ativa;
     const botao = document.getElementById("wa-ai-draft");
     if (!conversa || botao.disabled) return;
-    if (!iaAdmin) {
-        mostrarFeedback("wa-chat-feedback", "Abra a aba IA e entre com a chave de administração para gerar sugestões.");
-        return;
-    }
     if (atendimentoWhatsApp.rascunhos.has(conversa.id)) {
         mostrarFeedback("wa-chat-feedback", "A sugestão usa uma mensagem já recebida nesta conversa.");
         return;
@@ -141,7 +102,7 @@ async function pedirRascunhoIA() {
     mostrarFeedback("wa-chat-feedback", "Preparando resposta…");
     try {
         const dados = await apiCRM(`/api/ia/conversas/${encodeURIComponent(conversa.id)}/sugerir`,
-            jsonCRM("POST", {}, cabecalhosAdmin()));
+            jsonCRM("POST", {}));
         const atual = atendimentoWhatsApp.mensagensDigitadas.get(conversa.id) || "";
         const texto = [atual.trim(), dados.resposta].filter(Boolean).join("\n\n").slice(0, 4096);
         atendimentoWhatsApp.mensagensDigitadas.set(conversa.id, texto);
@@ -166,7 +127,7 @@ async function alternarPausaIA() {
     botao.disabled = true;
     try {
         const { pausada } = await apiCRM(`/api/ia/conversas/${encodeURIComponent(conversa.id)}`,
-            jsonCRM("PATCH", { pausada: !conversa.ia_pausada }, cabecalhosAdmin()));
+            jsonCRM("PATCH", { pausada: !conversa.ia_pausada }));
         if (atendimentoWhatsApp.ativa?.id !== conversa.id) return;
         atendimentoWhatsApp.ativa.ia_pausada = pausada;
         mostrarFeedback("wa-chat-feedback", pausada ? "IA pausada nesta conversa." : "IA ativa para as próximas mensagens.");

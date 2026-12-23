@@ -1,0 +1,72 @@
+#crm-app { display: contents; }
+
+.ajustes-cabecalho { margin-bottom: 20px; }
+.ajustes-cabecalho h2 { font-size: clamp(1.45rem, 3vw, 2rem); }
+
+.ajustes-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.ajustes-coluna { display: grid; gap: 16px; }
+.ajustes-card { padding: clamp(15px, 3vw, 23px); }
+.ajustes-card h3 { margin: 0; font-size: 1.09rem; letter-spacing: -.02em; }
+.ajustes-card h3 i { color: var(--accent-green); margin-right: 6px; }
+.ajustes-card p { overflow-wrap: anywhere; }
+.ajustes-card .desc-sm { line-height: 1.5; }
+.ajustes-card .input-group { margin-top: 13px; }
+.ajustes-card button, .ajustes-card summary { min-height: 42px; }
+.ajustes-card button:focus-visible, .ajustes-card summary:focus-visible { outline: 2px solid var(--accent-green); outline-offset: 2px; }
+.ajustes-card input:disabled { cursor: default; opacity: .74; }
+.ajustes-identificacao, .ajustes-copiar, .ajustes-acoes {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+.ajustes-identificacao { justify-content: space-between; flex-wrap: wrap; }
+.ajustes-copiar input { flex: 1; min-width: 0; }
+.ajustes-copiar button { flex: none; }
+.ajustes-acoes { flex-wrap: wrap; margin-top: 12px; }
+
+.ajustes-estado {
+    color: #f6d693;
+    font-size: .78rem;
+    border: 1px solid #dcb47050;
+    background: #382c1b80;
+    border-radius: 999px;
+    padding: 5px 9px;
+}
+.ajustes-estado[data-pronto="true"] {
+    color: #9df4c9;
+    border-color: #6ee8af51;
+    background: #15362896;
+}
+
+.ajustes-detalhes {
+    border-top: 1px solid var(--border-color);
+    margin-top: 14px;
+    padding-top: 5px;
+}
+.ajustes-detalhes summary {
+    padding: 10px 0;
+    width: fit-content;
+    cursor: pointer;
+    font-size: .92rem;
+    font-weight: 650;
+}
+.ajustes-detalhes .input-row { gap: 12px; }
+.ajustes-conta-email { margin-top: 12px; }
+.ajustes-conta-email strong { display: block; overflow-wrap: anywhere; }
+.ajustes-conta-email span { color: var(--text-muted); font-size: .84rem; }
+.ajustes-sair { margin-top: 12px; }
+.ajustes-sair i { margin-right: 4px; }
+.ajustes-feedback-conta { margin-top: 10px; }
+
+body[data-papel="revisor"] .bottom-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body[data-papel="revisor"] .bottom-nav .nav-item { flex: 1; }
+
+@media (max-width: 760px) {
+    .ajustes-grid { grid-template-columns: minmax(0, 1fr); }
+}

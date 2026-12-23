@@ -1,0 +1,134 @@
+const ajustesCampos = ["phone_number_id", "waba_id", "verify_token", "access_token", "app_secret"];
+const ajustesCampo = nome => document.getElementById(`meta-${nome}`);
+
+function mostrarAjustes() {
+    if (contaCRM.papel !== "admin") return;
+    document.getElementById("config-webhook-url").value = new URL("/webhook", location.origin).href;
+    carregarConfiguracoesMetaSalvas();
+}
+
+async function carregarConfiguracoesMetaSalvas() {
+    try {
+        const dados = await apiCRM("/api/whatsapp/config");
+        for (const nome of ajustesCampos) {
+            const campo = ajustesCampo(nome);
+            campo.value = dados[nome] || "";
+            campo.disabled = dados.do_ambiente.includes(nome);
+            if (campo.type === "password") {
+                campo.placeholder = dados.configurados[nome] ? "Configurado" : "";
+            }
+        }
+        const basicos = dados.configurados.phone_number_id && dados.configurados.waba_id && dados.configurados.access_token;
+        const webhook = dados.configurados.verify_token && dados.configurados.app_secret;
+        const estado = document.getElementById("meta-config-estado");
+        estado.textContent = basicos && webhook ? "Campos preenchidos" : "Configuração pendente";
+        estado.dataset.pronto = String(basicos && webhook);
+        document.getElementById("meta-testar").disabled = !basicos;
+    } catch (erro) {
+        mostrarFeedback("meta-config-feedback", erro.message, "erro");
+    }
+}
+
+async function salvarConfiguracoesMeta(form) {
+    const botao = form.querySelector("button[type=submit]");
+    const payload = Object.fromEntries(ajustesCampos
+        .map(nome => [nome, ajustesCampo(nome)])
+        .filter(([, campo]) => !campo.disabled && campo.value.trim())
+        .map(([nome, campo]) => [nome, campo.value.trim()]));
+    if (!Object.keys(payload).length || botao.disabled) return;
+    botao.disabled = true;
+    try {
+        await apiCRM("/api/whatsapp/config", jsonCRM("POST", payload));
+        form.querySelectorAll("input[type=password]").forEach(campo => { campo.value = ""; });
+        await carregarConfiguracoesMetaSalvas();
+        mostrarFeedback("meta-config-feedback", "Ajustes do WhatsApp salvos.", "sucesso");
+    } catch (erro) {
+        mostrarFeedback("meta-config-feedback", erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+async function testarConfiguracoesMeta(botao) {
+    if (botao.disabled) return;
+    botao.disabled = true;
+    mostrarFeedback("meta-config-feedback", "Consultando o número na Meta…");
+    try {
+        const { telefone } = await apiCRM("/api/whatsapp/config/testar", { method: "POST" });
+        mostrarFeedback("meta-config-feedback",
+            `A Meta confirmou ${telefone || "o número"} nessa conta. Confira a recepção em WhatsApp → Conversas.`, "sucesso");
+    } catch (erro) {
+        mostrarFeedback("meta-config-feedback", erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+async function copiarWebhook() {
+    const input = document.getElementById("config-webhook-url");
+    try {
+        await navigator.clipboard.writeText(input.value);
+        mostrarFeedback("meta-config-feedback", "URL copiada.", "sucesso");
+    } catch {
+        input.focus();
+        input.select();
+        mostrarFeedback("meta-config-feedback", "Selecione e copie a URL do campo.");
+    }
+}
+
+async function criarModeloMeta(form) {
+    const botao = form.querySelector("button[type=submit]");
+    const nome = document.getElementById("tpl-nome").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+    const corpo = document.getElementById("tpl-corpo").value.trim();
+    if (botao.disabled) return;
+    botao.disabled = true;
+    mostrarFeedback("tpl-resultado-msg", "Enviando modelo para a Meta…");
+    try {
+        const dados = await apiCRM("/api/whatsapp/criar-template", jsonCRM("POST", {
+            nome, corpo, categoria: document.getElementById("tpl-categoria").value,
+            idioma: document.getElementById("tpl-idioma").value,
+        }));
+        mostrarFeedback("tpl-resultado-msg", `Modelo ${nome} enviado. Status na Meta: ${dados.status_meta}.`, "sucesso");
+        form.reset();
+        carregarTemplatesMeta();
+    } catch (erro) {
+        mostrarFeedback("tpl-resultado-msg", erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+async function mudarSenhaCRM(form) {
+    const botao = form.querySelector("button[type=submit]");
+    const atual = document.getElementById("conta-senha-atual");
+    const nova = document.getElementById("conta-senha-nova");
+    const confirmar = document.getElementById("conta-senha-confirmacao");
+    if (botao.disabled) return;
+    if (nova.value !== confirmar.value) {
+        mostrarFeedback("conta-feedback", "A confirmação precisa coincidir com a nova senha.", "erro");
+        confirmar.focus();
+        return;
+    }
+    botao.disabled = true;
+    try {
+        await apiCRM("/api/auth/senha", jsonCRM("POST", { senha_atual: atual.value, nova_senha: nova.value }));
+        form.reset();
+        location.replace("/login");
+    } catch (erro) {
+        mostrarFeedback("conta-feedback", erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+async function sairCRM(botao) {
+    botao.disabled = true;
+    try {
+        await apiCRM("/api/auth/sair", { method: "POST" });
+        document.getElementById("crm-app").hidden = true;
+        location.replace("/login");
+    } catch (erro) {
+        mostrarFeedback("conta-feedback", erro.message, "erro");
+        botao.disabled = false;
+    }
+}

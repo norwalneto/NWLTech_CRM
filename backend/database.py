@@ -8,6 +8,7 @@ from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, Column, String, Float, Boolean, Text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # 1. Detecta a pasta raiz onde este código está salvo
@@ -39,7 +40,7 @@ CSV_HEADERS = [
 ]
 
 
-def obter_url_banco_railway() -> str:
+def _url_banco_principal() -> str:
     """Monta a string de conexão para MySQL ou PostgreSQL via URL ou campos separados."""
     url_direta = (
         os.getenv("DATABASE_URL")
@@ -80,6 +81,32 @@ def obter_url_banco_railway() -> str:
         return f"postgresql://{pg_user}:{senha_segura}@{pg_host}:{pg_port}/{pg_db}"
 
     return ""
+
+
+def modo_revisao() -> bool:
+    return os.getenv("CRM_REVIEW_MODE", "").strip() == "1"
+
+
+def obter_url_banco_railway() -> str:
+    principal = _url_banco_principal()
+    if not modo_revisao():
+        return principal
+    revisao = os.getenv("CRM_REVIEW_DATABASE_URL", "").strip()
+    if not revisao:
+        raise RuntimeError("O modo de revisão exige CRM_REVIEW_DATABASE_URL com um banco separado.")
+    if revisao.startswith("mysql://"):
+        revisao = revisao.replace("mysql://", "mysql+pymysql://", 1)
+    if revisao.startswith("postgres://"):
+        revisao = revisao.replace("postgres://", "postgresql://", 1)
+
+    def destino(url):
+        partes = make_url(url)
+        return (partes.get_backend_name(), partes.host, partes.database)
+
+    if (principal and destino(principal) == destino(revisao)) or (
+            os.getenv("RAILWAY_ENVIRONMENT") and destino(revisao)[0] == "sqlite"):
+        raise RuntimeError("Configure um banco exclusivo e persistente para a revisão.")
+    return revisao
 
 
 DATABASE_URL = obter_url_banco_railway()

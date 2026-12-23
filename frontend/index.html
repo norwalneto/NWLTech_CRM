@@ -8,10 +8,12 @@
     <link rel="stylesheet" href="css/atendimento.css">
     <link rel="stylesheet" href="css/vidro.css">
     <link rel="stylesheet" href="css/painel.css?v=20261223-3">
-    <!-- FontAwesome para ícones modernos -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/ajustes.css">
+    <link rel="stylesheet" href="css/icones.css">
 </head>
 <body>
+    <p id="crm-erro-inicial" class="inbox-feedback" role="status" hidden></p>
+    <div id="crm-app" hidden>
 
     <!-- Header / Topo -->
     <header class="app-header">
@@ -19,8 +21,8 @@
             <span class="brand-nwl">NWL</span><span class="brand-tech">TECH</span>
         </div>
         <div class="app-header-tools">
-            <button type="button" id="nav-painel" class="painel-entrada active" aria-current="page"
-                aria-controls="tab-painel" onclick="mudarAba('painel', this)">
+            <button type="button" id="nav-painel" data-admin class="painel-entrada active" aria-current="page"
+                aria-controls="tab-painel" data-action="aba" data-aba="painel">
                 <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
                 <span>Painel</span>
             </button>
@@ -34,14 +36,14 @@
     <!-- Conteúdo Principal (Abas) -->
     <main class="app-container">
 
-        <section id="tab-painel" class="tab-content crm-painel active" aria-labelledby="painel-titulo">
+        <section id="tab-painel" data-admin class="tab-content crm-painel active" aria-labelledby="painel-titulo">
             <header class="painel-cabecalho">
                 <h1 id="painel-titulo">Visão geral</h1>
                 <div class="painel-acoes">
-                    <button type="button" class="btn-sm" onclick="mudarAba('buscador')">
+                    <button type="button" class="btn-sm" data-action="aba" data-aba="buscador">
                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar leads
                     </button>
-                    <button type="button" class="btn-primary" onclick="abrirModalNovoLead()">
+                    <button type="button" class="btn-primary" data-action="novo-cliente">
                         <i class="fa-solid fa-plus" aria-hidden="true"></i> Novo cliente
                     </button>
                 </div>
@@ -80,7 +82,7 @@
                 <section class="painel-bloco" aria-labelledby="painel-funil-titulo">
                     <header class="painel-bloco-cabecalho">
                         <h2 id="painel-funil-titulo">Leads por etapa</h2>
-                        <button type="button" class="btn-sm" onclick="mudarAba('kanban')">
+                        <button type="button" class="btn-sm" data-action="aba" data-aba="kanban">
                             Ver Kanban <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                         </button>
                     </header>
@@ -89,7 +91,7 @@
                 <section class="painel-bloco" aria-labelledby="painel-lista-titulo">
                     <header class="painel-bloco-cabecalho">
                         <h2 id="painel-lista-titulo">Fechados</h2>
-                        <button type="button" class="btn-sm" onclick="mudarAba('clientes')">
+                        <button type="button" class="btn-sm" data-action="aba" data-aba="clientes">
                             Ver clientes <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                         </button>
                     </header>
@@ -99,33 +101,33 @@
         </section>
 
         <!-- ABA 1: BUSCADOR -->
-        <section id="tab-buscador" class="tab-content">
-            <h2><i class="fa-solid fa-magnifying-glass"></i> Buscador de Leads</h2>
+        <section id="tab-buscador" data-admin class="tab-content">
+            <h2><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscador de Leads</h2>
             <p class="subtitle">Minere estabelecimentos via Google Maps direto para o seu CRM.</p>
             
             <div class="form-card">
                 <div class="input-group">
-                    <label><i class="fa-solid fa-briefcase"></i> Nicho / Palavra-chave</label>
+                    <label><i class="fa-solid fa-briefcase" aria-hidden="true"></i> Nicho / Palavra-chave</label>
                     <input type="text" id="busca-nicho" placeholder="Ex: Clínicas, Academias, Oficinas">
                 </div>
                 <div class="input-group">
-                    <label><i class="fa-solid fa-map"></i> Estado (UF ou nome)</label>
+                    <label><i class="fa-solid fa-map" aria-hidden="true"></i> Estado (UF ou nome)</label>
                     <input type="text" id="busca-estado" placeholder="Ex: PE ou Pernambuco">
                 </div>
                 <div class="input-group">
-                    <label><i class="fa-solid fa-location-dot"></i> Cidade (opcional — vazio busca no estado)</label>
+                    <label><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Cidade (opcional — vazio busca no estado)</label>
                     <input type="text" id="busca-cidade" placeholder="Ex: Jaboatão dos Guararapes, Recife">
                 </div>
                 <div class="input-group">
-                    <label><i class="fa-solid fa-list-ol"></i> Qtd Máxima</label>
+                    <label><i class="fa-solid fa-list-ol" aria-hidden="true"></i> Qtd Máxima</label>
                     <input type="number" id="busca-max" value="20" min="1" max="80">
                 </div>
                 <div class="checkbox-group">
                     <input type="checkbox" id="busca-sem-site">
                     <label for="busca-sem-site">Apenas empresas sem site</label>
                 </div>
-                <button class="btn-primary" onclick="executarBusca()">
-                    <i class="fa-solid fa-magnifying-glass"></i> Iniciar Mineração
+                <button class="btn-primary" data-action="buscar">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Iniciar Mineração
                 </button>
             </div>
 
@@ -136,10 +138,10 @@
         </section>
 
         <!-- ABA 2: KANBAN -->
-        <section id="tab-kanban" class="tab-content">
+        <section id="tab-kanban" data-admin class="tab-content">
             <div class="kanban-header">
-                <h2><i class="fa-solid fa-columns"></i> Pipeline de Leads</h2>
-                <button class="btn-sm" onclick="carregarLeads()"><i class="fa-solid fa-rotate"></i></button>
+                <h2><i class="fa-solid fa-columns" aria-hidden="true"></i> Pipeline de Leads</h2>
+                <button class="btn-sm" aria-label="Atualizar leads" data-action="atualizar-leads"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
             </div>
 
             <div class="kanban-board">
@@ -167,15 +169,15 @@
         </section>
 
         <!-- ABA 3: CLIENTES -->
-        <section id="tab-clientes" class="tab-content">
+        <section id="tab-clientes" data-admin class="tab-content">
             <div class="kanban-header">
-                <h2><i class="fa-solid fa-address-book"></i> Clientes</h2>
+                <h2><i class="fa-solid fa-address-book" aria-hidden="true"></i> Clientes</h2>
                 <div style="display: flex; gap: 6px;">
-                    <button class="btn-primary" style="width: auto; padding: 6px 10px; font-size: 0.8rem;" onclick="abrirModalNovoLead()">
-                        <i class="fa-solid fa-plus"></i> Novo
+                    <button class="btn-primary" style="width: auto; padding: 6px 10px; font-size: 0.8rem;" data-action="novo-cliente">
+                        <i class="fa-solid fa-plus" aria-hidden="true"></i> Novo
                     </button>
-                    <button class="btn-sm" onclick="limparLeadsSemTelefone()" title="Excluir leads sem telefone">
-                        <i class="fa-solid fa-phone-slash"></i> Limpar sem tel
+                    <button class="btn-sm" data-action="limpar-sem-telefone" aria-label="Excluir leads sem telefone" title="Excluir leads sem telefone">
+                        <i class="fa-solid fa-phone-slash" aria-hidden="true"></i> Limpar sem tel
                     </button>
                 </div>
             </div>
@@ -183,13 +185,13 @@
 
             <div class="form-card">
                 <div class="input-group">
-                    <label><i class="fa-solid fa-magnifying-glass"></i> Buscar cliente</label>
-                    <input type="text" id="filtro-cliente-texto" placeholder="Nome, telefone, cidade ou nicho..." oninput="renderizarClientes()">
+                    <label><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar cliente</label>
+                    <input type="text" id="filtro-cliente-texto" placeholder="Nome, telefone, cidade ou nicho..." data-input="clientes">
                 </div>
                 <div class="input-row">
                     <div class="input-group">
                         <label>Status</label>
-                        <select id="filtro-cliente-status" onchange="renderizarClientes()">
+                        <select id="filtro-cliente-status" data-change="clientes">
                             <option value="">Todos</option>
                             <option value="NOVO">NOVO</option>
                             <option value="PENDENTE">PENDENTE</option>
@@ -199,14 +201,14 @@
                     </div>
                     <div class="input-group">
                         <label for="filtro-cliente-site">Presença online</label>
-                        <select id="filtro-cliente-site" onchange="renderizarClientes()">
+                        <select id="filtro-cliente-site" data-change="clientes">
                             <option value="">Com ou sem site</option>
                             <option value="sem">Sem site informado</option>
                             <option value="com">Com site informado</option>
                         </select>
                     </div>
                     <div class="checkbox-group clientes-filtro-whatsapp">
-                        <input type="checkbox" id="filtro-cliente-whatsapp" onchange="renderizarClientes()">
+                        <input type="checkbox" id="filtro-cliente-whatsapp" data-change="clientes">
                         <label for="filtro-cliente-whatsapp">Só com WhatsApp</label>
                     </div>
                 </div>
@@ -233,9 +235,9 @@
                                 <div class="cliente-obs"><dt>Observações</dt><dd id="ficha-cliente-obs"></dd></div>
                             </dl>
                             <div class="cliente-ficha-acoes">
-                                <button type="button" id="ficha-cliente-conversar" class="btn-whatsapp" onclick="conversarComClienteSelecionado()"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Iniciar conversa</button>
-                                <button type="button" class="btn-sm" onclick="abrirModalEditarLead(clienteSelecionadoId, true)">Editar detalhes</button>
-                                <button type="button" class="btn-sm" onclick="excluirLead(clienteSelecionadoId)">Excluir</button>
+                                <button type="button" id="ficha-cliente-conversar" class="btn-whatsapp" data-action="conversar-cliente"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Iniciar conversa</button>
+                                <button type="button" class="btn-sm" data-action="editar-cliente-ficha">Editar detalhes</button>
+                                <button type="button" class="btn-sm" data-action="excluir-cliente-ficha">Excluir</button>
                             </div>
                         </div>
                         <div id="cliente-edicao-local" hidden></div>
@@ -250,13 +252,13 @@
                     <h2>Atendimento</h2>
                     <p class="inbox-channel"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp Business</p>
                 </div>
-                <button type="button" class="inbox-primary" aria-controls="wa-contatos" onclick="abrirBuscaNovaConversa()">
+                <button type="button" class="inbox-primary" aria-controls="wa-contatos" data-action="buscar-conversa">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i> Nova conversa
                 </button>
             </div>
             <div class="inbox-modes">
-                <button type="button" id="wa-tab-btn-conversas" class="active" aria-pressed="true" onclick="mudarSubAbaWhatsApp('conversas')">Conversas</button>
-                <button type="button" id="wa-tab-btn-envios" aria-pressed="false" onclick="mudarSubAbaWhatsApp('envios')">Envios</button>
+                <button type="button" id="wa-tab-btn-conversas" class="active" aria-pressed="true" data-action="subaba-wa" data-modo="conversas">Conversas</button>
+                <button type="button" id="wa-tab-btn-envios" aria-pressed="false" data-action="subaba-wa" data-modo="envios">Envios</button>
             </div>
 
             <div id="wa-view-conversas" class="inbox-workspace">
@@ -266,13 +268,13 @@
                             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                             <input type="search" id="wa-filtro-busca" aria-label="Buscar conversa por nome ou telefone"
                                 aria-controls="wa-lista-conversas wa-contatos" placeholder="Buscar nome ou telefone" autocomplete="off"
-                                oninput="renderizarConversasWhatsApp()">
+                                data-input="conversas">
                         </label>
                         <div class="inbox-filter-chips" aria-label="Filtrar conversas">
-                            <button type="button" class="active" data-filtro="TODOS" aria-pressed="true" onclick="selecionarFiltroConversa('TODOS')">Todas</button>
-                            <button type="button" data-filtro="NAO_LIDAS" aria-pressed="false" onclick="selecionarFiltroConversa('NAO_LIDAS')">Não lidas</button>
-                            <button type="button" data-filtro="AGUARDANDO" aria-pressed="false" onclick="selecionarFiltroConversa('AGUARDANDO')">A responder</button>
-                            <button type="button" data-filtro="JANELA_24H" aria-pressed="false" onclick="selecionarFiltroConversa('JANELA_24H')">Janela aberta</button>
+                            <button type="button" class="active" data-filtro="TODOS" aria-pressed="true" data-action="filtrar-wa">Todas</button>
+                            <button type="button" data-filtro="NAO_LIDAS" aria-pressed="false" data-action="filtrar-wa">Não lidas</button>
+                            <button type="button" data-filtro="AGUARDANDO" aria-pressed="false" data-action="filtrar-wa">A responder</button>
+                            <button type="button" data-filtro="JANELA_24H" aria-pressed="false" data-action="filtrar-wa">Janela aberta</button>
                         </div>
                         <p id="wa-sync-status" class="inbox-status" role="status" hidden></p>
                     </div>
@@ -281,7 +283,7 @@
                         <section id="wa-contatos" class="inbox-inline-contacts" aria-label="Contatos encontrados" hidden>
                             <header class="inbox-inline-heading">
                                 <h3>Buscar contato</h3>
-                                <button type="button" id="wa-fechar-busca" class="inbox-icon" aria-label="Fechar busca" onclick="fecharBuscaNovaConversa()" hidden>×</button>
+                                <button type="button" id="wa-fechar-busca" class="inbox-icon" aria-label="Fechar busca" data-action="fechar-busca-conversa" hidden>×</button>
                             </header>
                             <div id="wa-contatos-encontrados"></div>
                         </section>
@@ -295,7 +297,7 @@
                 </div>
                 <section id="wa-thread-view" class="inbox-thread" aria-label="Histórico da conversa" hidden>
                     <header class="inbox-thread-header">
-                        <button type="button" class="inbox-icon inbox-back" onclick="voltarParaListaConversas()" aria-label="Voltar às conversas">
+                        <button type="button" class="inbox-icon inbox-back" data-action="lista-conversas" aria-label="Voltar às conversas">
                             <span aria-hidden="true">←</span>
                         </button>
                         <span id="wa-thread-avatar" class="inbox-avatar" aria-hidden="true"></span>
@@ -304,14 +306,14 @@
                             <p id="wa-chat-contato-info"></p>
                         </div>
                         <span id="wa-janela-badge" class="inbox-window"></span>
-                        <button type="button" class="inbox-subtle inbox-history-action" onclick="alternarBuscaHistorico()" aria-label="Buscar no histórico">
+                        <button type="button" class="inbox-subtle inbox-history-action" data-action="buscar-historico" aria-label="Buscar no histórico">
                             Buscar
                         </button>
                     </header>
                     <label id="wa-history-search" class="inbox-search inbox-history-search" hidden>
                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                         <input type="search" id="wa-busca-mensagens" aria-label="Buscar nesta conversa"
-                            placeholder="Buscar nesta conversa" oninput="renderizarMensagensConversaAtiva()">
+                            placeholder="Buscar nesta conversa" data-input="historico">
                     </label>
                     <div id="wa-mensagens-box" class="inbox-messages" tabindex="0" aria-label="Mensagens"></div>
                     <div id="wa-chat-feedback" class="inbox-feedback" role="status" hidden></div>
@@ -319,29 +321,29 @@
                     <div id="wa-templates-drawer" class="inbox-template-drawer" hidden>
                         <div class="inbox-drawer-top">
                             <label for="wa-chat-template-select">Modelo de mensagem</label>
-                            <button type="button" class="inbox-icon" onclick="alternarGavetaTemplates()" aria-label="Fechar modelos">
+                            <button type="button" class="inbox-icon" data-action="mostrar-modelos" aria-label="Fechar modelos">
                                 <span aria-hidden="true">×</span>
                             </button>
                         </div>
-                        <select id="wa-chat-template-select" onchange="atualizarPreviewTemplateChat()"></select>
+                        <select id="wa-chat-template-select" data-change="modelo-chat"></select>
                         <p id="wa-chat-template-preview"></p>
-                        <button type="button" id="wa-send-template" class="inbox-primary" onclick="enviarTemplateNaConversa()">Enviar modelo</button>
+                        <button type="button" id="wa-send-template" class="inbox-primary" data-action="enviar-modelo">Enviar modelo</button>
                     </div>
 
                     <footer class="inbox-compose">
                         <div class="inbox-compose-tools">
-                            <button type="button" class="inbox-subtle" onclick="alternarGavetaTemplates()">
+                            <button type="button" class="inbox-subtle" data-action="mostrar-modelos">
                                 <i class="fa-regular fa-file-lines" aria-hidden="true"></i> Modelos
                             </button>
-                            <button type="button" id="wa-ai-draft" class="inbox-subtle" onclick="pedirRascunhoIA()">
+                            <button type="button" id="wa-ai-draft" data-admin class="inbox-subtle" data-action="pedir-rascunho">
                                 <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Sugerir resposta
                             </button>
-                            <button type="button" id="wa-ai-pause" class="inbox-subtle" onclick="alternarPausaIA()" hidden></button>
+                            <button type="button" id="wa-ai-pause" data-admin class="inbox-subtle" data-action="pausar-ia" hidden></button>
                         </div>
-                        <form class="inbox-compose-form" onsubmit="event.preventDefault(); enviarMensagemConversaAtiva()">
+                        <form class="inbox-compose-form" data-submit="enviar-conversa">
                             <textarea id="wa-input-mensagem" rows="2" maxlength="4096" aria-label="Mensagem"
-                                placeholder="Escreva uma mensagem" enterkeyhint="send" oninput="guardarRascunhoWhatsApp()"
-                                onkeydown="atalhoEnvioWhatsApp(event)"></textarea>
+                                placeholder="Escreva uma mensagem" enterkeyhint="send" data-input="mensagem"
+                                data-keydown="atalho-conversa"></textarea>
                             <button type="submit" id="wa-send-text" class="inbox-primary" aria-label="Enviar mensagem">
                                 <i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Enviar</span>
                             </button>
@@ -351,14 +353,14 @@
             </div>
 
             <div id="wa-view-envios" class="inbox-envios" hidden>
-                <form class="form-card inbox-envios-card" onsubmit="event.preventDefault(); enviarMensagemWhatsApp()">
+                <form class="form-card inbox-envios-card" data-submit="enviar-whatsapp">
                     <h3>Enviar mensagem ou modelo</h3>
                     <div class="input-group">
                         <label for="chat-telefone">Destinatário</label>
                         <div class="inbox-destination">
                             <input type="search" id="chat-telefone" placeholder="Nome ou telefone com DDD" autocomplete="off"
-                                aria-controls="envio-contatos-encontrados" oninput="buscarDestinoEnvio()" onkeydown="tecladoBuscaEnvio(event)">
-                            <button type="button" class="inbox-secondary" onclick="abrirBuscaDestinoEnvio()">
+                                aria-controls="envio-contatos-encontrados" data-input="destino" data-keydown="atalho-envio">
+                            <button type="button" class="inbox-secondary" data-action="buscar-destino">
                                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar contato
                             </button>
                         </div>
@@ -367,7 +369,7 @@
                     </div>
                     <div class="input-group">
                         <label for="envio-tipo">Tipo de mensagem</label>
-                        <select id="envio-tipo" onchange="alternarTipoEnvio()">
+                        <select id="envio-tipo" data-change="tipo-envio">
                             <option value="TEMPLATE">Modelo aprovado</option>
                             <option value="TEXTO">Mensagem livre</option>
                         </select>
@@ -388,24 +390,16 @@
             </div>
         </section>
 
-        <section id="tab-ia" class="tab-content crm-ai">
+        <section id="tab-ia" data-admin class="tab-content crm-ai">
             <div class="inbox-toolbar">
                 <div>
                     <h2>Assistente de IA</h2>
                     <p class="inbox-channel">Atendimento da NWL Tech</p>
                 </div>
             </div>
-            <form id="ia-acesso" class="form-card" onsubmit="event.preventDefault(); abrirAjustesIA()">
-                <label class="input-group ai-stack" for="ia-admin-token">
-                    <span>Chave de administração do CRM</span>
-                    <input id="ia-admin-token" type="password" autocomplete="off" required>
-                </label>
-                <p class="desc-sm">Use o valor de CRM_ADMIN_TOKEN definido nas variáveis do backend.</p>
-                <button type="submit" class="inbox-primary">Abrir ajustes de IA</button>
-            </form>
             <div id="ia-feedback" class="inbox-feedback" role="status" hidden></div>
-            <div id="ia-painel" class="ai-grid" hidden>
-                <form class="form-card ai-config" onsubmit="event.preventDefault(); salvarAjustesIA()">
+            <div id="ia-painel" class="ai-grid">
+                <form class="form-card ai-config" data-submit="salvar-ia">
                     <h3>OpenAI</h3>
                     <p id="ia-chave-status" class="desc-sm"></p>
                     <div class="input-row">
@@ -418,7 +412,7 @@
                             <input id="ia-modelo" maxlength="100" required value="gpt-5-mini">
                         </div>
                     </div>
-                    <button type="button" id="ia-remover-chave" class="inbox-subtle" onclick="removerChaveIA()" hidden>Remover chave cadastrada</button>
+                    <button type="button" id="ia-remover-chave" class="inbox-subtle" data-action="remover-chave-ia" hidden>Remover chave cadastrada</button>
                     <div class="input-group">
                         <label for="ia-instrucoes">Como o agente deve atender</label>
                         <textarea id="ia-instrucoes" rows="4" maxlength="5000"></textarea>
@@ -437,7 +431,7 @@
                     </label>
                     <button type="submit" id="ia-salvar" class="inbox-primary">Salvar ajustes</button>
                 </form>
-                <form class="form-card ai-preview" onsubmit="event.preventDefault(); testarAtendimentoIA()">
+                <form class="form-card ai-preview" data-submit="testar-ia">
                     <h3>Simular atendimento</h3>
                     <p class="desc-sm">Teste as orientações salvas com uma mensagem de exemplo. A resposta aparece aqui.</p>
                     <div class="input-group">
@@ -450,103 +444,130 @@
             </div>
         </section>
 
-        <!-- ABA 5: CONFIGURAÇÕES -->
         <section id="tab-config" class="tab-content">
-            <h2><i class="fa-solid fa-gear"></i> Configurações & API</h2>
-            <p class="subtitle">Conexão com o Backend, Webhook e WhatsApp Cloud API.</p>
+            <header class="ajustes-cabecalho">
+                <h2><i class="fa-solid fa-gear" aria-hidden="true"></i> Ajustes</h2>
+                <p class="subtitle">Conta e integração do WhatsApp.</p>
+            </header>
+            <div class="ajustes-grid">
+                <div class="ajustes-coluna">
+                    <section class="form-card ajustes-card" data-admin aria-labelledby="ajustes-whatsapp">
+                        <div class="ajustes-identificacao">
+                            <h3 id="ajustes-whatsapp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp Business</h3>
+                            <span id="meta-config-estado" class="ajustes-estado">Consultando ajustes</span>
+                        </div>
+                        <div class="input-group">
+                            <label for="config-webhook-url">URL de retorno da Meta (webhook)</label>
+                            <div class="ajustes-copiar">
+                                <input id="config-webhook-url" type="url" readonly>
+                                <button type="button" class="inbox-secondary" data-action="copiar-webhook">Copiar</button>
+                            </div>
+                            <p class="desc-sm">Cole em WhatsApp → Configuração no Meta for Developers.</p>
+                        </div>
+                        <div class="ajustes-acoes">
+                            <button type="button" class="inbox-secondary" id="meta-testar" data-action="testar-meta" disabled>Verificar conexão</button>
+                        </div>
+                        <details class="ajustes-detalhes">
+                            <summary>Editar credenciais</summary>
+                            <form data-submit="salvar-meta" autocomplete="off">
+                                <div class="input-row">
+                                    <div class="input-group">
+                                        <label for="meta-phone_number_id">ID do número de telefone</label>
+                                        <input id="meta-phone_number_id" inputmode="numeric" pattern="[0-9]{5,32}" maxlength="32">
+                                        <p class="desc-sm">Copie o <strong>Phone Number ID</strong> em Configuração da API.</p>
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="meta-waba_id">ID da conta do WhatsApp</label>
+                                        <input id="meta-waba_id" inputmode="numeric" pattern="[0-9]{5,32}" maxlength="32">
+                                        <p class="desc-sm">Copie o <strong>WhatsApp Business Account ID</strong> na mesma tela.</p>
+                                    </div>
+                                </div>
+                                <div class="input-group">
+                                    <label for="meta-access_token">Token de acesso</label>
+                                    <input id="meta-access_token" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false">
+                                    <p class="desc-sm">No teste, use o token gerado em Configuração da API.</p>
+                                </div>
+                                <div class="input-row">
+                                    <div class="input-group">
+                                        <label for="meta-verify_token">Token de verificação</label>
+                                        <input id="meta-verify_token" type="password" autocomplete="new-password" minlength="24" maxlength="256" spellcheck="false">
+                                        <p class="desc-sm">Crie um valor aleatório e informe o mesmo valor ao salvar o webhook na Meta.</p>
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="meta-app_secret">Chave secreta do app da Meta</label>
+                                        <input id="meta-app_secret" type="password" autocomplete="new-password" minlength="16" maxlength="256" spellcheck="false">
+                                        <p class="desc-sm">Copie o <strong>App Secret</strong> em Configurações do app → Básico.</p>
+                                    </div>
+                                </div>
+                                <p class="desc-sm">Preencha os campos que deseja atualizar. Campos gerenciados pelo Railway aparecem bloqueados.</p>
+                                <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Salvar credenciais</button></div>
+                            </form>
+                        </details>
+                        <p id="meta-config-feedback" class="inbox-feedback" role="status" hidden></p>
+                    </section>
 
-            <!-- Servidor Backend -->
-            <div class="form-card">
-                <h3><i class="fa-solid fa-server"></i> Servidor Backend</h3>
-                <div class="input-group">
-                    <label>URL do Backend (Railway / Heroku)</label>
-                    <input type="text" id="config-backend-url">
+                    <section class="form-card ajustes-card" aria-labelledby="ajustes-modelos">
+                        <h3 id="ajustes-modelos"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i> Modelos de mensagem</h3>
+                        <details class="ajustes-detalhes" id="ajustes-criar-modelo">
+                            <summary>Criar modelo na Meta</summary>
+                            <form data-submit="criar-modelo">
+                                <div class="input-group">
+                                    <label for="tpl-nome">Nome do modelo</label>
+                                    <input id="tpl-nome" placeholder="confirmacao_atendimento" maxlength="512" data-input="nome-modelo" required>
+                                </div>
+                                <div class="input-row">
+                                    <div class="input-group">
+                                        <label for="tpl-categoria">Categoria</label>
+                                        <select id="tpl-categoria">
+                                            <option value="UTILITY">Utilidade</option>
+                                            <option value="MARKETING">Marketing</option>
+                                        </select>
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="tpl-idioma">Idioma</label>
+                                        <select id="tpl-idioma">
+                                            <option value="pt_BR">Português (Brasil)</option>
+                                            <option value="en_US">Inglês (EUA)</option>
+                                            <option value="es">Espanhol</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="input-group">
+                                    <label for="tpl-corpo">Texto da mensagem</label>
+                                    <textarea id="tpl-corpo" rows="4" maxlength="1024" required></textarea>
+                                </div>
+                                <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Enviar para aprovação</button></div>
+                            </form>
+                        </details>
+                        <p id="tpl-resultado-msg" class="inbox-feedback" role="status" hidden></p>
+                    </section>
                 </div>
-                <button class="btn-primary" id="config-salvar-url" onclick="salvarConfiguracoes()">Salvar URL</button>
-            </div>
 
-            <!-- Credenciais & Webhook Meta -->
-            <div class="form-card" style="margin-top: 14px;">
-                <h3><i class="fa-brands fa-whatsapp"></i> WhatsApp Cloud API & Webhook</h3>
-                <p class="desc-sm">Configure os identificadores da sua conta comercial e o endpoint de retorno (Webhook) da Meta.</p>
-
-                <div class="input-group">
-                    <label>URL do Webhook (Cole no Painel Meta Developers)</label>
-                    <input type="text" id="config-webhook-url" readonly>
-                </div>
-
-                <div class="input-group">
-                    <label>Verify Token (Token de Verificação do Webhook)</label>
-                    <input type="text" id="config-verify-token" placeholder="Ex: nwltech_verify_token">
-                </div>
-
-                <div class="input-group">
-                    <label>Phone Number ID (ID do Número de Telefone)</label>
-                    <input type="text" id="config-phone-number-id" placeholder="Ex: 109876543210987">
-                </div>
-
-                <div class="input-group">
-                    <label>WhatsApp Business Account ID (WABA ID)</label>
-                    <input type="text" id="config-waba-id" placeholder="Ex: 102938475610293">
-                </div>
-
-                <div class="input-group">
-                    <label>Access Token Permanente (System User)</label>
-                    <input type="password" id="config-access-token" placeholder="EAABsbCS1iHgBO...">
-                </div>
-
-                <div class="input-group" id="meta-admin-box" hidden>
-                    <label for="meta-admin-token">Chave de administração do CRM</label>
-                    <input type="password" id="meta-admin-token" autocomplete="off">
-                </div>
-                <p id="meta-config-feedback" class="inbox-feedback" role="status" hidden></p>
-                <button class="btn-primary" onclick="salvarConfiguracoesMeta()">
-                    <i class="fa-solid fa-floppy-disk"></i> Salvar Credenciais Meta
-                </button>
-
-            </div>
-
-            <!-- Criar Modelo de Mensagem (Template Meta) -->
-            <div class="form-card" style="margin-top: 14px;">
-                <h3><i class="fa-solid fa-file-circle-plus"></i> Criar Modelo de Mensagem (Template)</h3>
-                <p class="desc-sm">Crie e envie modelos oficiais para aprovação na Meta usando seu WABA ID e Access Token.</p>
-
-                <div class="input-group" style="margin-top: 10px;">
-                    <label>Nome do Modelo (apenas letras minúsculas e _)</label>
-                    <input type="text" id="tpl-nome" placeholder="Ex: boas_vindas_nwl" oninput="this.value = this.value.toLowerCase().replace(/[^a-z0-9_]/g, '_')">
-                </div>
-
-                <div class="input-row">
-                    <div class="input-group">
-                        <label>Categoria</label>
-                        <select id="tpl-categoria">
-                            <option value="MARKETING">MARKETING (Comercial / Prospecção)</option>
-                            <option value="UTILITY">UTILITY (Utilidade / Atendimento)</option>
-                            <option value="AUTHENTICATION">AUTHENTICATION (Código / Verificação)</option>
-                        </select>
-                    </div>
-                    <div class="input-group">
-                        <label>Idioma</label>
-                        <select id="tpl-idioma">
-                            <option value="pt_BR">Português (pt_BR)</option>
-                            <option value="en_US">Inglês (en_US)</option>
-                            <option value="es">Espanhol (es)</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="input-group">
-                    <label>Texto da Mensagem (Body)</label>
-                    <textarea id="tpl-corpo" rows="4" placeholder="Olá! Aqui é da NWL Tech. Gostaríamos de apresentar uma solução digital para sua empresa. Podemos conversar?"></textarea>
-                </div>
-
-                <button class="btn-whatsapp" onclick="criarModeloMeta()">
-                    <i class="fa-solid fa-cloud-arrow-up"></i> Criar Modelo na Meta
-                </button>
-
-                <div id="tpl-resultado-box" class="result-box hidden">
-                    <p id="tpl-resultado-msg" class="desc-sm"></p>
-                </div>
+                <section class="form-card ajustes-card" aria-labelledby="ajustes-conta">
+                    <h3 id="ajustes-conta"><i class="fa-solid fa-user" aria-hidden="true"></i> Sua conta</h3>
+                    <div class="ajustes-conta-email"><strong id="conta-email"></strong><span id="conta-papel"></span></div>
+                    <details class="ajustes-detalhes">
+                        <summary>Alterar senha</summary>
+                        <form data-submit="mudar-senha">
+                            <div class="input-group">
+                                <label for="conta-senha-atual">Senha atual</label>
+                                <input type="password" id="conta-senha-atual" autocomplete="current-password" maxlength="128" required>
+                            </div>
+                            <div class="input-group">
+                                <label for="conta-senha-nova">Nova senha</label>
+                                <input type="password" id="conta-senha-nova" autocomplete="new-password" minlength="14" maxlength="128" required>
+                            </div>
+                            <div class="input-group">
+                                <label for="conta-senha-confirmacao">Confirme a nova senha</label>
+                                <input type="password" id="conta-senha-confirmacao" autocomplete="new-password" minlength="14" maxlength="128" required>
+                            </div>
+                            <p class="desc-sm">Escolha pelo menos 14 caracteres. Você vai entrar de novo depois de salvar.</p>
+                            <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Alterar senha</button></div>
+                        </form>
+                    </details>
+                    <button type="button" class="inbox-secondary ajustes-sair" data-action="sair"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sair do CRM</button>
+                    <p id="conta-feedback" class="inbox-feedback ajustes-feedback-conta" role="status" hidden></p>
+                </section>
             </div>
         </section>
 
@@ -556,8 +577,8 @@
     <div id="modal-novo-lead" class="result-box hidden" style="position: fixed; inset: 0; z-index: 999; margin: 0; border-radius: 0; background: rgba(0, 0, 0, 0.85); display: flex; align-items: center; justify-content: center; padding: 16px;">
         <div class="form-card" style="width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto;">
             <div class="kanban-header" style="margin-bottom: 12px;">
-                <h3><i class="fa-solid fa-user-plus"></i> Cadastrar Cliente</h3>
-                <button class="btn-sm" onclick="fecharModalNovoLead()"><i class="fa-solid fa-xmark"></i></button>
+                <h3><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Cadastrar Cliente</h3>
+                <button class="btn-sm" aria-label="Fechar cadastro de cliente" data-action="fechar-novo-cliente"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
 
             <div class="input-group">
@@ -599,16 +620,16 @@
             </div>
 
             <div class="input-row">
-                <button class="btn-sm" onclick="fecharModalNovoLead()">Cancelar</button>
-                <button class="btn-primary" onclick="salvarNovoLeadManual()">Salvar Cliente</button>
+                <button class="btn-sm" data-action="fechar-novo-cliente">Cancelar</button>
+                <button class="btn-primary" data-action="salvar-cliente">Salvar Cliente</button>
             </div>
         </div>
     </div>
 
     <!-- Modal de Edição de Cliente (PUT) -->
     <div id="modal-editar-lead" class="result-box hidden" style="position: fixed; inset: 0; z-index: 999; margin: 0; border-radius: 0; background: rgba(0, 0, 0, 0.8); display: flex; align-items: center; justify-content: center; padding: 16px;">
-        <form id="editor-cliente" class="form-card cliente-editor" onsubmit="event.preventDefault(); salvarEdicaoLead()">
-            <h3 style="margin-bottom: 12px;"><i class="fa-solid fa-pen"></i> Editar Cliente</h3>
+        <form id="editor-cliente" class="form-card cliente-editor" data-submit="salvar-edicao-cliente">
+            <h3 style="margin-bottom: 12px;"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar Cliente</h3>
             <input type="hidden" id="edit-lead-id">
 
             <div class="input-group">
@@ -649,7 +670,7 @@
 
             <p id="edit-lead-feedback" class="cliente-edicao-feedback" role="status" hidden></p>
             <div class="input-row">
-                <button type="button" class="btn-sm" onclick="fecharModalEditarLead()">Cancelar</button>
+                <button type="button" class="btn-sm" data-action="fechar-edicao-cliente">Cancelar</button>
                 <button type="submit" id="edit-lead-salvar" class="btn-primary">Salvar Alterações</button>
             </div>
         </form>
@@ -657,35 +678,38 @@
 
     <!-- Navegação Inferior Fixa (Mobile) -->
     <nav class="bottom-nav">
-        <button id="nav-buscador" class="nav-item" onclick="mudarAba('buscador', this)">
-            <i class="fa-solid fa-magnifying-glass"></i>
+        <button id="nav-buscador" data-admin class="nav-item" data-action="aba" data-aba="buscador">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
             <span>Buscador</span>
         </button>
-        <button id="nav-kanban" class="nav-item" onclick="mudarAba('kanban', this)">
-            <i class="fa-solid fa-columns"></i>
+        <button id="nav-kanban" data-admin class="nav-item" data-action="aba" data-aba="kanban">
+            <i class="fa-solid fa-columns" aria-hidden="true"></i>
             <span>Kanban</span>
         </button>
-        <button id="nav-clientes" class="nav-item" onclick="mudarAba('clientes', this)">
-            <i class="fa-solid fa-address-book"></i>
+        <button id="nav-clientes" data-admin class="nav-item" data-action="aba" data-aba="clientes">
+            <i class="fa-solid fa-address-book" aria-hidden="true"></i>
             <span>Clientes</span>
         </button>
-        <button id="nav-whatsapp" class="nav-item" onclick="mudarAba('chat', this)">
-            <i class="fa-brands fa-whatsapp"></i>
+        <button id="nav-whatsapp" class="nav-item" data-action="aba" data-aba="chat">
+            <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
             <span>WhatsApp</span>
         </button>
-        <button class="nav-item" onclick="mudarAba('ia', this)">
+        <button id="nav-ia" data-admin class="nav-item" data-action="aba" data-aba="ia">
             <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
             <span>IA</span>
         </button>
-        <button class="nav-item" onclick="mudarAba('config', this)">
-            <i class="fa-solid fa-gear"></i>
+        <button id="nav-config" class="nav-item" data-action="aba" data-aba="config">
+            <i class="fa-solid fa-gear" aria-hidden="true"></i>
             <span>Ajustes</span>
         </button>
     </nav>
 
-    <script src="js/deployment.js?v=20261223-2" defer></script>
-    <script src="js/app.js?v=20261223-3" defer></script>
-    <script src="js/whatsapp.js?v=20261223-2" defer></script>
-    <script src="js/atendimento-ia.js?v=20261223-2" defer></script>
+    </div>
+    <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
+    <script src="js/conta.js" defer></script>
+    <script src="js/app.js?v=20261223-4" defer></script>
+    <script src="js/whatsapp.js?v=20261223-4" defer></script>
+    <script src="js/atendimento-ia.js?v=20261223-4" defer></script>
+    <script src="js/ajustes.js" defer></script>
 </body>
 </html>

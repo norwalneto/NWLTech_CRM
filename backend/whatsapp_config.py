@@ -1,0 +1,139 @@
+import json
+import os
+import re
+
+import requests
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, SecretStr
+
+import chat_store
+from autenticacao import exigir_admin, limitar
+from database import BASE_DIR, modo_revisao
+from segredos import chave_credenciais
+
+router = APIRouter(prefix="/api/whatsapp", dependencies=[Depends(exigir_admin)])
+PREFERENCIA = "whatsapp_meta"
+SEGREDOS = ("verify_token", "access_token", "app_secret")
+CAMPOS = ("phone_number_id", "waba_id", *SEGREDOS)
+CONFIG_PATH = BASE_DIR / "whatsapp_config.json"
+
+
+class ConfigWhatsAppRequest(BaseModel):
+    phone_number_id: str | None = Field(default=None, pattern=r"^[0-9]{5,32}$")
+    waba_id: str | None = Field(default=None, pattern=r"^[0-9]{5,32}$")
+    verify_token: SecretStr | None = Field(default=None, min_length=24, max_length=256)
+    access_token: SecretStr | None = Field(default=None, min_length=8, max_length=4096)
+    app_secret: SecretStr | None = Field(default=None, min_length=16, max_length=256)
+
+
+def _ambiente(campo):
+    prefixo = "CRM_REVIEW_WHATSAPP_" if modo_revisao() else "WHATSAPP_"
+    return os.getenv(prefixo + campo.upper(), "").strip()
+
+
+def _config_local():
+    if modo_revisao():
+        return {}
+    try:
+        dados = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def carregar_config_meta():
+    dados = {**_config_local(), **chat_store.ler_preferencia(PREFERENCIA)}
+    config = {}
+    for campo in CAMPOS:
+        fornecido = _ambiente(campo)
+        cifrado = dados.get(f"{campo}_cifrado")
+        if not fornecido and cifrado:
+            try:
+                fornecido = Fernet(chave_credenciais()).decrypt(cifrado.encode()).decode()
+            except (InvalidToken, ValueError):
+                config[campo] = ""
+                continue
+        config[campo] = fornecido or str(dados.get(campo) or "").strip()
+    return config
+
+
+def segredo_webhook() -> str:
+    return carregar_config_meta()["app_secret"]
+
+
+def graph_versao() -> str:
+    versao = os.getenv("WHATSAPP_GRAPH_API_VERSION", "v21.0").strip()
+    if not re.fullmatch(r"v[0-9]{1,3}\.[0-9]{1,2}", versao):
+        raise HTTPException(503, "Confira a versão da Graph API nas variáveis do backend.")
+    return versao
+
+
+def _config_publica():
+    cfg = carregar_config_meta()
+    return {
+        "sucesso": True,
+        "phone_number_id": cfg["phone_number_id"], "waba_id": cfg["waba_id"],
+        "configurados": {campo: bool(cfg[campo]) for campo in CAMPOS},
+        "do_ambiente": [campo for campo in CAMPOS if _ambiente(campo)],
+    }
+
+
+@router.get("/config")
+def obter_config_whatsapp():
+    return _config_publica()
+
+
+@router.post("/config")
+def salvar_config_whatsapp(req: ConfigWhatsAppRequest):
+    valores = {campo: getattr(req, campo) for campo in CAMPOS if getattr(req, campo) is not None}
+    if any(_ambiente(campo) for campo in valores):
+        raise HTTPException(409, "Edite no Railway os campos fornecidos pelo ambiente.")
+    atual = chat_store.ler_preferencia(PREFERENCIA)
+    for campo in SEGREDOS:
+        segredo = valores.pop(campo, None)
+        if segredo is not None:
+            texto = segredo.get_secret_value().strip()
+            if not texto or any(char.isspace() for char in texto):
+                raise HTTPException(422, "Os tokens e o App Secret devem vir sem espaços.")
+            try:
+                atual[f"{campo}_cifrado"] = Fernet(chave_credenciais()).encrypt(texto.encode()).decode()
+            except ValueError as exc:
+                raise HTTPException(503, "Configure CRM_CREDENTIALS_KEY no backend para salvar segredos.") from exc
+            atual.pop(campo, None)
+    atual.update(valores)
+    chat_store.salvar_preferencia(PREFERENCIA, atual)
+    return _config_publica()
+
+
+@router.post("/config/testar")
+def testar_config_whatsapp():
+    limitar("meta-config-testar", 12, 900)
+    cfg = carregar_config_meta()
+    if not all(cfg[campo] for campo in ("phone_number_id", "waba_id", "access_token")):
+        raise HTTPException(409, "Preencha o ID do telefone, o ID da conta e o token de acesso.")
+    if not all(re.fullmatch(r"[0-9]{5,32}", cfg[campo]) for campo in ("phone_number_id", "waba_id")):
+        raise HTTPException(422, "Informe os identificadores numéricos fornecidos pela Meta.")
+    url = f"https://graph.facebook.com/{graph_versao()}/{cfg['waba_id']}/phone_numbers"
+    params = {"fields": "id,display_phone_number,verified_name", "limit": 100}
+    for _ in range(5):
+        try:
+            resposta = requests.get(url, params=params, headers={"Authorization": f"Bearer {cfg['access_token']}"},
+                                   timeout=(4, 8))
+            dados = resposta.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise HTTPException(502, "A Meta não respondeu ao teste. Tente novamente.") from exc
+        if not resposta.ok:
+            if (dados.get("error") or {}).get("code") == 190:
+                raise HTTPException(422, "O token foi recusado pela Meta. Gere um token válido e salve de novo.")
+            raise HTTPException(422, "Confira o WABA ID e as permissões do token nessa conta da Meta.")
+        for item in dados.get("data") or []:
+            if item.get("id") == cfg["phone_number_id"]:
+                return {"sucesso": True, "telefone": item.get("display_phone_number", ""),
+                        "nome_verificado": item.get("verified_name", "")}
+        pagina = dados.get("paging") or {}
+        depois = (pagina.get("cursors") or {}).get("after")
+        if not pagina.get("next") or not depois:
+            break
+        params["after"] = depois
+    raise HTTPException(422, "O ID do telefone não foi encontrado na conta do WhatsApp informada.")

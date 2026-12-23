@@ -14,14 +14,12 @@ let emEnvio = false;
 
 function configurarIdentificador() {
     const usuario = campo("login-email");
-    const misto = !paginaDemonstracao && opcoes.demonstracao;
-    const permiteUsuario = paginaDemonstracao || misto;
+    const permiteUsuario = paginaDemonstracao || opcoes.demonstracao;
     usuario.type = permiteUsuario ? "text" : "email";
     usuario.autocapitalize = "none";
     usuario.spellcheck = false;
-    usuario.placeholder = paginaDemonstracao ? "Seu usuário" : misto ? "E-mail ou usuário" : "nome@empresa.com";
-    document.querySelector('label[for="login-email"]').textContent =
-        paginaDemonstracao ? "Usuário" : misto ? "E-mail ou usuário" : "E-mail";
+    usuario.placeholder = permiteUsuario ? "E-mail ou usuário" : "nome@empresa.com";
+    document.querySelector('label[for="login-email"]').textContent = permiteUsuario ? "E-mail ou usuário" : "E-mail";
 }
 
 
@@ -58,13 +56,11 @@ function mostrar(etapa, focar = true) {
     campo("voltar-demonstracao").hidden = registrar.hidden;
 
     let descricaoEntrada = "Use seu e-mail e senha para continuar.";
-    if (paginaDemonstracao) {
-        descricaoEntrada = "Use o usuário e a senha da demonstração.";
-    } else if (opcoes.demonstracao) {
+    if (paginaDemonstracao || opcoes.demonstracao) {
         descricaoEntrada = "Use seu e-mail ou seu usuário de teste para entrar.";
     }
     const rotulos = {
-        entrar: [paginaDemonstracao ? "Entre na demonstração" : "Entre no CRM", descricaoEntrada],
+        entrar: ["Entre no CRM", descricaoEntrada],
         solicitar: [primeiraEtapa[finalidade], "Informe o endereço em que você pode receber o código."],
         confirmar: ["Confirme seu e-mail", "Confira sua caixa de entrada e a pasta de spam."],
         registrar: ["Crie sua conta de teste", "Escolha um usuário e uma senha para entrar na demonstração."],
@@ -111,9 +107,9 @@ login.addEventListener("submit", evento => {
     evento.preventDefault();
     executar(evento.submitter, async () => {
         const identificador = campo("login-email").value.trim();
-        const usaDemonstracao = paginaDemonstracao || !identificador.includes("@");
-        const caminho = usaDemonstracao && !paginaDemonstracao ? "/revisao/api/auth/login" : "/api/auth/login";
-        await chamarCRM(caminho, jsonCRM("POST", {
+        const usaDemonstracao = !identificador.includes("@");
+        const caminho = usaDemonstracao ? "/revisao/api/auth/login" : "/api/auth/login";
+        await requisitarCRM(caminho, jsonCRM("POST", {
             [usaDemonstracao ? "usuario" : "email"]: identificador,
             senha: campo("login-senha").value,
         }));

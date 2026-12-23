@@ -2,13 +2,18 @@ const ajustesCampos = ["phone_number_id", "waba_id", "verify_token", "access_tok
 const ajustesCampo = nome => document.getElementById(`meta-${nome}`);
 
 function mostrarAjustes() {
-    document.getElementById("config-webhook-url").value = new URL(urlCRM("/webhook"), location.origin).href;
+    document.querySelector('[data-action="copiar-webhook"]').disabled = true;
+    document.getElementById("config-webhook-url").value = "";
     carregarConfiguracoesMetaSalvas();
 }
 
 async function carregarConfiguracoesMetaSalvas() {
     try {
         const dados = await apiCRM("/api/whatsapp/config");
+        document.getElementById("config-webhook-url").value = new URL(urlCRM(dados.webhook), location.origin).href;
+        document.querySelector('[data-action="copiar-webhook"]').disabled = false;
+        document.getElementById("credenciais-meta").hidden = contaCRM.compartilhada;
+        mostrarFeedback("meta-config-feedback");
         for (const nome of ajustesCampos) {
             const campo = ajustesCampo(nome);
             campo.value = dados[nome] || "";

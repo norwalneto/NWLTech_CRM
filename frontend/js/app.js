@@ -94,6 +94,7 @@ function mudarAba(abaId, elemento = document.getElementById(abaId === "chat" ? "
     if (abaId === "config") mostrarAjustes();
     if (abaId === "ia") abrirAjustesIA();
     if (abaId === "chat") {
+        if (!iaConfig) abrirAjustesIA();
         carregarTemplatesMeta();
         carregarConversasWhatsApp();
     }
@@ -649,9 +650,9 @@ async function iniciarCRM() {
     }
     mostrarFeedback("crm-erro-inicial");
     const admin = contaCRM.papel === "admin";
-    document.querySelectorAll("[data-admin]").forEach(el => { if (!admin) el.hidden = true; });
+    contaCRM.compartilhada = paginaDemonstracao && contaCRM.email === "admin";
     document.querySelectorAll("[data-buscador]").forEach(el => { el.hidden = !contaCRM.pode_buscar; });
-    document.querySelectorAll("[data-revisao]").forEach(el => { el.hidden = !contaCRM.revisao; });
+    document.getElementById("canal-compartilhado").hidden = !contaCRM.compartilhada;
     document.getElementById("conta-email").textContent = contaCRM.email;
     document.getElementById("conta-papel").textContent = admin ? "Administração" : "Conta de revisão";
     document.getElementById("conta-alterar-senha").hidden = paginaDemonstracao && contaCRM.email === "admin";

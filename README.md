@@ -14,9 +14,9 @@ Ao publicar numa instalação que usava a senha compartilhada do gateway, config
 
 Configure `CRM_REVIEW_DEMO_PASSWORD_HASH` no backend com o hash gerado por `python backend/contas.py gerar-hash`. O caminho `/revisao/login` permite entrar como `admin` com permissões de revisor. Em `/revisao/cadastro`, a pessoa pode criar seu usuário de teste e escolher uma senha de pelo menos 8 caracteres. As contas de revisão expiram em 14 dias. Use `CRM_REVIEW_SIGNUP=0` para fechar o cadastro público da demonstração.
 
-Com MySQL, o backend usa o banco `nwl_crm_revisao_meta` no mesmo servidor. Uma instalação com banco de revisão próprio pode indicar sua URL em `CRM_REVIEW_DATABASE_URL`. Preencha as variáveis `CRM_REVIEW_WHATSAPP_*` com os dados da conta de teste e `CRM_REVIEW_RECIPIENTS` com os números autorizados. Na Meta, use o callback `/revisao/webhook` no domínio público do frontend.
+Com MySQL, o backend usa o banco `nwl_crm_revisao_meta` no mesmo servidor. Uma instalação com banco de revisão próprio pode indicar sua URL em `CRM_REVIEW_DATABASE_URL`. Para a conta compartilhada `admin`, preencha as variáveis `CRM_REVIEW_WHATSAPP_*` com os dados da conta de teste e `CRM_REVIEW_RECIPIENTS` com os números autorizados. Na Meta, use o callback `/revisao/webhook` no domínio público do frontend.
 
-O Painel, o Kanban e a lista de Clientes usam os leads da própria conta de teste. O revisor pode consultar a integração do WhatsApp e testar a IA com uma chave própria, usando os ajustes salvos na sua conta de demonstração.
+O Painel, o Kanban e a lista de Clientes usam os leads da própria conta de teste. Em contas individuais, abra **Ajustes → WhatsApp Business → Editar credenciais**, salve os IDs e segredos da sua integração e clique em **Verificar conexão**. Copie a URL de retorno exibida nessa conta para a configuração do webhook do seu aplicativo na Meta. Cada conta individual tem sua própria URL, histórico e chave de IA. Para ativar respostas automáticas, configure a chave secreta do aplicativo, o envio do WhatsApp e a chave da OpenAI na aba IA. As integrações individuais usam os serviços reais vinculados às credenciais fornecidas.
 
 O Buscador exige o perfil de administrador na produção e um e-mail incluído em `CRM_SEARCH_ALLOWED_EMAILS`. Defina essa variável no backend com os e-mails autorizados separados por vírgula.
 

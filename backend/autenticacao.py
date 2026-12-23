@@ -254,6 +254,15 @@ def id_revisor(usuario: Annotated[Usuario, Depends(exigir_sessao)]) -> str | Non
 RevisorId = Annotated[str | None, Depends(id_revisor)]
 
 
+async def selecionar_conta(usuario: Annotated[Usuario, Depends(exigir_sessao)]):
+    pessoal = usuario.papel == "revisor" and usuario.id != ID_REVISOR_DEMONSTRACAO
+    token = chat_store.conta_whatsapp.set(usuario.id if pessoal else None)
+    try:
+        yield
+    finally:
+        chat_store.conta_whatsapp.reset(token)
+
+
 def exigir_admin(usuario: Annotated[Usuario, Depends(exigir_sessao)]):
     if usuario.papel != "admin":
         raise HTTPException(403, "Esse recurso é reservado à administração.")

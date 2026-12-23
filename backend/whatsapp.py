@@ -14,11 +14,11 @@ from pydantic import BaseModel, Field
 
 import atendimento_ia
 import chat_store
-from autenticacao import exigir_sessao, limitar
+from autenticacao import selecionar_conta, limitar, usuario_ativo, Usuario, ID_REVISOR_DEMONSTRACAO
 from database import modo_revisao
 from whatsapp_config import carregar_config_meta, graph_versao, segredo_webhook
 
-router = APIRouter(dependencies=[Depends(exigir_sessao)])
+router = APIRouter(dependencies=[Depends(selecionar_conta)])
 webhook_router = APIRouter()
 logger = logging.getLogger(__name__)
 TIPOS_RECEBIDOS = {
@@ -52,6 +52,10 @@ class CriarTemplateWhatsAppRequest(BaseModel):
 
 class LeituraRequest(BaseModel):
     mensagem_id: int = Field(gt=0)
+
+
+def _canal_compartilhado():
+    return modo_revisao() and not chat_store.conta_whatsapp.get()
 
 
 def destinatarios_revisao():
@@ -111,7 +115,7 @@ def _enviar(destino: DestinoWhatsApp, conteudo: dict, texto: str):
     bsuid = (conversa or {}).get("bsuid", "")
     if not telefone and not bsuid:
         raise HTTPException(422, "Selecione um contato ou digite um telefone com DDD.")
-    if modo_revisao():
+    if _canal_compartilhado():
         if not telefone or telefone not in destinatarios_revisao():
             raise HTTPException(403, "Use um dos números autorizados para o teste do WhatsApp.")
         limitar("whatsapp-envios-revisao", 30, 3600)
@@ -159,6 +163,24 @@ def _validar_webhook(hub_mode, hub_verify_token, hub_challenge):
     raise HTTPException(403, "Token de verificação do webhook inválido.")
 
 
+def _validar_conta(conta_id: str):
+    with chat_store.sessoes()() as db:
+        usuario = db.get(Usuario, conta_id)
+        if (not usuario_ativo(usuario) or usuario.papel != "revisor"
+                or usuario.id == ID_REVISOR_DEMONSTRACAO or usuario.id != conta_id):
+            raise HTTPException(404, "Integração indisponível.")
+
+
+async def _canal_pessoal(conta_id: str):
+    await run_in_threadpool(_validar_conta, conta_id)
+    token = chat_store.conta_whatsapp.set(conta_id)
+    try:
+        yield
+    finally:
+        chat_store.conta_whatsapp.reset(token)
+
+
+@webhook_router.get("/api/webhook/whatsapp/{conta_id}", dependencies=[Depends(_canal_pessoal)])
 @webhook_router.get("/webhook")
 @webhook_router.get("/api/webhook/whatsapp")
 def verificar_webhook(
@@ -186,7 +208,7 @@ def _texto_recebido(msg: dict, tipo: str):
 def _processar_payload(payload: dict):
     cfg = carregar_config_meta()
     recebidas = []
-    destinos = destinatarios_revisao() if modo_revisao() else None
+    destinos = destinatarios_revisao() if _canal_compartilhado() else None
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
             if change.get("field", "messages") != "messages":
@@ -255,6 +277,15 @@ def _responder_automaticamente(conversa_id, mensagem_id):
         logger.exception("Falha no atendimento automático.")
 
 
+def _responder_no_canal(conta_id, conversa_id, mensagem_id):
+    token = chat_store.conta_whatsapp.set(conta_id)
+    try:
+        _responder_automaticamente(conversa_id, mensagem_id)
+    finally:
+        chat_store.conta_whatsapp.reset(token)
+
+
+@webhook_router.post("/api/webhook/whatsapp/{conta_id}", dependencies=[Depends(_canal_pessoal)])
 @webhook_router.post("/webhook")
 @webhook_router.post("/api/webhook/whatsapp")
 async def receber_webhook(request: Request, tarefas: BackgroundTasks):
@@ -278,7 +309,7 @@ async def receber_webhook(request: Request, tarefas: BackgroundTasks):
         raise HTTPException(400, "Webhook inválido.")
     agendadas = await run_in_threadpool(_processar_payload, payload)
     for conversa_id, mensagem_id in agendadas:
-        tarefas.add_task(_responder_automaticamente, conversa_id, mensagem_id)
+        tarefas.add_task(_responder_no_canal, chat_store.conta_whatsapp.get(), conversa_id, mensagem_id)
     return {"status": "recebido"}
 
 
@@ -296,7 +327,7 @@ def criar_template_whatsapp(req: CriarTemplateWhatsAppRequest):
             detail="Configure o WABA ID e o Access Token na aba Ajustes (ou no Railway) antes de criar modelos.",
         )
 
-    if modo_revisao():
+    if _canal_compartilhado():
         limitar("whatsapp-modelos-revisao", 10, 86400)
 
     nome_limpo = "".join(c if (c.isalnum() or c == "_") else "_" for c in req.nome.strip().lower()).strip("_")

@@ -1,3 +1,5 @@
+import hmac
+import json
 import os
 import sys
 import unittest
@@ -119,7 +121,7 @@ class DemonstracaoTests(unittest.TestCase):
                 resposta = self.cliente.post(simulador, headers=MUTACAO, json={"mensagem": "Olá"})
                 self.assertEqual(resposta.json()["resposta"], "Exemplo")
                 self.assertEqual(sugerir.call_args.args[1], chave)
-            self.assertEqual(self.cliente.put(config, headers=MUTACAO, json={"automatica": True}).status_code, 403)
+            self.assertEqual(self.cliente.put(config, headers=MUTACAO, json={"automatica": True}).status_code, 409)
             self._cadastrar_e_entrar("outra.ia")
             outra_conta = self.cliente.get(config).json()
             self.assertNotEqual(outra_conta["instrucoes"], ajuste["instrucoes"])
@@ -158,6 +160,51 @@ class DemonstracaoTests(unittest.TestCase):
         acesso = self.cliente.post("/revisao/api/auth/login", headers=MUTACAO,
                                    json={"usuario": "revisor.meta", "senha": "Outro456"})
         self.assertEqual(acesso.status_code, 200)
+
+    def test_whatsapp_individual_isola_webhooks_historico_e_automacao(self):
+        api = "/revisao/api"
+        config = api + "/whatsapp/config"
+        conversas = api + "/whatsapp/conversas"
+        urls = []
+        ids = []
+        for numero in ("um", "dois"):
+            self._cadastrar_e_entrar("conta." + numero)
+            self.assertFalse(self.cliente.get(config).json()["configurados"]["access_token"])
+            segredo = "segredo-para-teste-" + numero
+            token = "verificacao-para-teste-123-" + numero
+            dados = {"phone_number_id": "12345", "waba_id": "54321", "app_secret": segredo,
+                     "verify_token": token, "access_token": "token-teste-" + numero}
+            salvo = self.cliente.post(config, headers=MUTACAO, json=dados)
+            self.assertEqual(salvo.status_code, 200, salvo.text)
+            self.assertNotIn(segredo, salvo.text)
+            url = "/revisao" + salvo.json()["webhook"]
+            urls.append(url)
+            desafio = {"hub.mode": "subscribe", "hub.verify_token": token, "hub.challenge": "123"}
+            self.assertEqual(self.cliente.get(url, params=desafio).text, "123")
+            self.assertEqual(self.cliente.get(conversas).json()["total"], 0)
+            if ids:
+                self.assertEqual(self.cliente.get(conversas + "/" + ids[0]).status_code, 404)
+                self.assertEqual(self.cliente.patch(api + "/ia/conversas/" + ids[0], headers=MUTACAO,
+                                                    json={"pausada": True}).status_code, 404)
+            ia = {"chave_api": "sk-ficticia-conta-revisao-" + numero, "automatica": True}
+            self.assertTrue(self.cliente.put(api + "/ia/config", headers=MUTACAO, json=ia).json()["automatica"])
+            mensagem = {"from": "5581999990000", "id": "wamid.teste", "type": "text", "text": {"body": numero}}
+            valor = {"metadata": {"phone_number_id": "12345"}, "messages": [mensagem]}
+            corpo = json.dumps({"entry": [{"changes": [{"value": valor}]}]}).encode()
+            assinatura = {"X-Hub-Signature-256": "sha256=" + hmac.digest(segredo.encode(), corpo, "sha256").hex()}
+            with patch("atendimento_ia.sugerir_resposta", return_value={"transferir": False, "resposta": "Oi"}) as ia_mock, \
+                    patch("whatsapp._post_meta", return_value=({}, "wamid.resposta")) as meta:
+                self.assertEqual(self.cliente.post(url, content=corpo, headers=assinatura).status_code, 200)
+                self.assertEqual(ia_mock.call_args.args[1], ia["chave_api"])
+                self.assertEqual(meta.call_args.args[1]["access_token"], dados["access_token"])
+                if ids:
+                    self.assertEqual(self.cliente.post(urls[0], content=corpo, headers=assinatura).status_code, 403)
+            lista = self.cliente.get(conversas).json()["conversas"]
+            self.assertEqual(len(lista), 1)
+            self.assertEqual([m["texto"] for m in lista[0]["mensagens"]], [numero, "Oi"])
+            ids.append(lista[0]["id"])
+        self.assertNotEqual(urls[0], urls[1])
+        self.assertNotEqual(ids[0], ids[1])
 
     def test_pode_fechar_o_cadastro_sem_bloquear_o_login(self):
         with patch.dict(os.environ, {"CRM_REVIEW_SIGNUP": "0"}):

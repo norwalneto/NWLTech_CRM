@@ -62,9 +62,6 @@
 .ajustes-conta-email span { color: var(--text-muted); font-size: .84rem; }
 .ajustes-feedback-conta { margin-top: 10px; }
 
-body[data-papel="revisor"] .bottom-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body[data-papel="revisor"] .bottom-nav .nav-item { flex: 1; }
-
 @media (max-width: 760px) {
     .ajustes-grid { grid-template-columns: minmax(0, 1fr); }
 }

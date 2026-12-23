@@ -2,7 +2,6 @@ const ajustesCampos = ["phone_number_id", "waba_id", "verify_token", "access_tok
 const ajustesCampo = nome => document.getElementById(`meta-${nome}`);
 
 function mostrarAjustes() {
-    if (contaCRM.papel !== "admin") return;
     document.getElementById("config-webhook-url").value = new URL(urlCRM("/webhook"), location.origin).href;
     carregarConfiguracoesMetaSalvas();
 }

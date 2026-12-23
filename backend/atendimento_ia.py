@@ -9,11 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 import chat_store
-from autenticacao import exigir_admin
+from autenticacao import RevisorId, exigir_admin
+from database import modo_revisao
 from segredos import cofre_ia
 from whatsapp_config import segredo_webhook
 
-router = APIRouter(prefix="/api/ia", dependencies=[Depends(exigir_admin)])
+router = APIRouter(prefix="/api/ia")
 logger = logging.getLogger(__name__)
 CHAVE_CONFIG = "openai_atendimento"
 PADRAO_MODELO = "gpt-5-mini"
@@ -57,13 +58,17 @@ class PausaIA(BaseModel):
     pausada: bool
 
 
-def carregar_config():
-    valor = chat_store.ler_preferencia(CHAVE_CONFIG)
+def _chave_preferencia(revisor_id: str | None):
+    return f"{CHAVE_CONFIG}:{revisor_id}" if revisor_id is not None else CHAVE_CONFIG
+
+
+def carregar_config(revisor_id: str | None = None):
+    valor = chat_store.ler_preferencia(_chave_preferencia(revisor_id))
     cfg = {
         "modelo": PADRAO_MODELO, "instrucoes": PADRAO_INSTRUCOES, "conhecimento": "",
         "exemplos": "", "automatica": False, **valor,
     }
-    chave = os.getenv("OPENAI_API_KEY", "").strip()
+    chave = "" if modo_revisao() else os.getenv("OPENAI_API_KEY", "").strip()
     origem = "ambiente" if chave else ""
     if not chave and valor.get("chave_cifrada"):
         try:
@@ -74,25 +79,27 @@ def carregar_config():
     return cfg, chave, origem
 
 
-def config_publica():
-    cfg, chave, origem = carregar_config()
+def config_publica(revisor_id: str | None = None):
+    cfg, chave, origem = carregar_config(revisor_id)
     webhook_assinado = bool(segredo_webhook())
     return {
         **{campo: cfg[campo] for campo in ("modelo", "instrucoes", "conhecimento", "exemplos")},
-        "automatica": bool(chave and cfg["automatica"] and webhook_assinado),
+        "automatica": bool(not modo_revisao() and chave and cfg["automatica"] and webhook_assinado),
         "chave_configurada": bool(chave), "origem_chave": origem,
         "webhook_assinado": webhook_assinado,
     }
 
 
 @router.get("/config")
-def ler_config():
-    return config_publica()
+def ler_config(revisor_id: RevisorId):
+    return config_publica(revisor_id)
 
 
 @router.put("/config")
-def atualizar_config(req: AtualizarIA):
-    anterior, _, _ = carregar_config()
+def atualizar_config(req: AtualizarIA, revisor_id: RevisorId):
+    if req.automatica and modo_revisao():
+        raise HTTPException(403, "Use a simulação de atendimento na demonstração.")
+    anterior, _, _ = carregar_config(revisor_id)
     valor = req.model_dump(exclude={"chave_api", "remover_chave"})
     chave_cifrada = anterior.get("chave_cifrada", "")
     if req.remover_chave:
@@ -106,14 +113,14 @@ def atualizar_config(req: AtualizarIA):
         except ValueError as exc:
             raise HTTPException(503, "Configure CRM_CREDENTIALS_KEY no backend para salvar a chave.") from exc
 
-    if req.automatica and not config_publica()["webhook_assinado"]:
+    if req.automatica and not segredo_webhook():
         raise HTTPException(409, "Configure o App Secret da Meta para identificar os webhooks da Meta.")
     if req.automatica and not (chave_cifrada or os.getenv("OPENAI_API_KEY", "").strip()):
         raise HTTPException(409, "Cadastre a chave da OpenAI antes de ativar as respostas automáticas.")
 
     valor["chave_cifrada"] = chave_cifrada
-    chat_store.salvar_preferencia(CHAVE_CONFIG, valor)
-    return config_publica()
+    chat_store.salvar_preferencia(_chave_preferencia(revisor_id), valor)
+    return config_publica(revisor_id)
 
 
 def sugerir_resposta(cfg: dict, chave: str, mensagens: list[dict]):
@@ -172,21 +179,21 @@ def sugerir_resposta(cfg: dict, chave: str, mensagens: list[dict]):
 
 
 @router.post("/testar")
-def testar_ia(req: TesteIA):
-    cfg, chave, _ = carregar_config()
+def testar_ia(req: TesteIA, revisor_id: RevisorId):
+    cfg, chave, _ = carregar_config(revisor_id)
     return sugerir_resposta(cfg, chave, [{"texto": req.mensagem, "direcao": "received", "tipo": "text"}])
 
 
 @router.post("/conversas/{conversa_id}/sugerir")
-def sugerir_na_conversa(conversa_id: str):
+def sugerir_na_conversa(conversa_id: str, revisor_id: RevisorId):
     conversa = chat_store.obter_conversa(conversa_id)
     if not conversa:
         raise HTTPException(404, "Conversa não encontrada.")
-    cfg, chave, _ = carregar_config()
+    cfg, chave, _ = carregar_config(revisor_id)
     return sugerir_resposta(cfg, chave, conversa["mensagens"])
 
 
-@router.patch("/conversas/{conversa_id}")
+@router.patch("/conversas/{conversa_id}", dependencies=[Depends(exigir_admin)])
 def mudar_pausa(conversa_id: str, req: PausaIA):
     if not chat_store.pausar_ia(conversa_id, req.pausada):
         raise HTTPException(404, "Conversa não encontrada.")

@@ -247,6 +247,13 @@ def exigir_sessao(request: Request) -> Usuario:
     raise HTTPException(401, "Entre com sua conta para continuar.")
 
 
+def id_revisor(usuario: Annotated[Usuario, Depends(exigir_sessao)]) -> str | None:
+    return usuario.id if usuario.papel == "revisor" else None
+
+
+RevisorId = Annotated[str | None, Depends(id_revisor)]
+
+
 def exigir_admin(usuario: Annotated[Usuario, Depends(exigir_sessao)]):
     if usuario.papel != "admin":
         raise HTTPException(403, "Esse recurso é reservado à administração.")

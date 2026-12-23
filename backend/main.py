@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,9 +12,8 @@ from sqlalchemy.exc import SQLAlchemyError
 import database
 from database import (
     BASE_DIR,
-    CSV_PATH,
     init_storage,
-    sincronizar_banco_para_csv,
+    exportar_leads_csv,
     listar_leads,
     salvar_novos_leads,
     atualizar_lead,
@@ -42,6 +41,7 @@ async def lifespan(app):
 
 app = FastAPI(title="NWL Tech CRM", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 crm_admin = APIRouter(prefix="/api", dependencies=[Depends(autenticacao.exigir_admin)])
+crm_leads = APIRouter(prefix="/api/leads")
 app.include_router(autenticacao.router)
 app.include_router(cadastro.router)
 app.include_router(whatsapp.router)
@@ -157,8 +157,9 @@ def iniciar_buscador(req: BuscaRequest):
         raise HTTPException(status_code=500, detail="O buscador ficou indisponível. Tente novamente.") from exc
 
 
-@crm_admin.get("/leads")
+@crm_leads.get("")
 def obter_leads(
+    revisor_id: autenticacao.RevisorId,
     status: Optional[str] = Query(None),
     cidade: Optional[str] = Query(None),
     nicho: Optional[str] = Query(None),
@@ -169,12 +170,13 @@ def obter_leads(
         cidade=cidade,
         nicho=nicho,
         apenas_sem_site=apenas_sem_site,
+        revisor_id=revisor_id,
     )
     return {"total": len(leads), "leads": leads}
 
 
-@crm_admin.post("/leads")
-def adicionar_lead_manual(req: NovoLeadManualRequest):
+@crm_leads.post("")
+def adicionar_lead_manual(req: NovoLeadManualRequest, revisor_id: autenticacao.RevisorId):
     if not req.nome.strip():
         raise HTTPException(status_code=400, detail="O nome do lead é obrigatório.")
 
@@ -188,83 +190,65 @@ def adicionar_lead_manual(req: NovoLeadManualRequest):
         "observacoes": req.observacoes.strip(),
         "status_kanban": req.status_kanban.upper(),
     }
-    resumo = salvar_novos_leads([novo])
-    return {"sucesso": True, "resumo": resumo, "leads": listar_leads()}
+    resumo = salvar_novos_leads([novo], revisor_id=revisor_id)
+    return {"sucesso": True, "resumo": resumo, "leads": listar_leads(revisor_id=revisor_id)}
 
 
-def _executar_atualizacao_lead(lead_id: str, body: AtualizarLeadRequest):
-    try:
-        atualizado = atualizar_lead(
-            lead_id=lead_id,
-            nome=body.nome,
-            telefone=body.telefone,
-            whatsapp_link=formatar_link_whatsapp(body.telefone) if body.telefone is not None else None,
-            endereco=body.endereco,
-            cidade=body.cidade,
-            nicho=body.nicho,
-            website=body.website,
-            status_kanban=body.status_kanban.upper() if body.status_kanban else None,
-            observacoes=body.observacoes,
-        )
-    except TypeError:
-        atualizado = atualizar_lead(
-            lead_id=lead_id,
-            status_kanban=body.status_kanban.upper() if body.status_kanban else None,
-            observacoes=body.observacoes,
-        )
+@crm_leads.put("/{lead_id}")
+@crm_leads.patch("/{lead_id}")
+def editar_lead(lead_id: str, body: AtualizarLeadRequest, revisor_id: autenticacao.RevisorId):
+    atualizado = atualizar_lead(
+        lead_id=lead_id,
+        nome=body.nome,
+        telefone=body.telefone,
+        whatsapp_link=formatar_link_whatsapp(body.telefone) if body.telefone is not None else None,
+        endereco=body.endereco,
+        cidade=body.cidade,
+        nicho=body.nicho,
+        website=body.website,
+        status_kanban=body.status_kanban or None,
+        observacoes=body.observacoes,
+        revisor_id=revisor_id,
+    )
 
     if not atualizado:
         raise HTTPException(status_code=404, detail="Lead não encontrado.")
-    return {"sucesso": True, "lead": atualizado, "leads": listar_leads()}
+    return {"sucesso": True, "lead": atualizado, "leads": listar_leads(revisor_id=revisor_id)}
 
 
-@crm_admin.put("/leads/{lead_id}")
-def editar_lead_completo(lead_id: str, body: AtualizarLeadRequest):
-    return _executar_atualizacao_lead(lead_id, body)
-
-
-@crm_admin.patch("/leads/{lead_id}")
-def editar_lead_kanban(lead_id: str, body: AtualizarLeadRequest):
-    return _executar_atualizacao_lead(lead_id, body)
-
-
-@crm_admin.delete("/leads/limpar-sem-telefone")
-def limpar_leads_sem_telefone():
-    leads = listar_leads()
+@crm_leads.delete("/limpar-sem-telefone")
+def limpar_leads_sem_telefone(revisor_id: autenticacao.RevisorId):
+    leads = listar_leads(revisor_id=revisor_id)
     removidos = 0
     for item in leads:
         tel_digitos = "".join(filter(str.isdigit, str(item.get("telefone") or "")))
         if not tel_digitos:
             lead_id = str(item.get("id") or item.get("place_id") or "")
-            if lead_id and deletar_lead(lead_id):
+            if lead_id and deletar_lead(lead_id, revisor_id=revisor_id):
                 removidos += 1
-    return {"sucesso": True, "removidos": removidos, "leads": listar_leads()}
+    return {"sucesso": True, "removidos": removidos, "leads": listar_leads(revisor_id=revisor_id)}
 
 
-@crm_admin.delete("/leads/{lead_id}")
-def excluir_lead(lead_id: str):
-    removido = deletar_lead(lead_id)
+@crm_leads.delete("/{lead_id}")
+def excluir_lead(lead_id: str, revisor_id: autenticacao.RevisorId):
+    removido = deletar_lead(lead_id, revisor_id=revisor_id)
     if not removido:
         raise HTTPException(status_code=404, detail="Lead não encontrado.")
-    return {"sucesso": True, "leads": listar_leads()}
+    return {"sucesso": True, "leads": listar_leads(revisor_id=revisor_id)}
 
 
-@crm_admin.get("/leads/exportar/csv")
-def baixar_csv():
-    init_storage()
-    sincronizar_banco_para_csv()
-    return FileResponse(
-        path=CSV_PATH,
-        media_type="text/csv",
-        filename="leads.csv",
-    )
+@crm_leads.get("/exportar/csv")
+def baixar_csv(revisor_id: autenticacao.RevisorId):
+    return Response(exportar_leads_csv(revisor_id), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="leads.csv"'})
 
 
 app.include_router(crm_admin)
+app.include_router(crm_leads)
 
 
 demonstracao = Demonstracao({
     RequestValidationError: campos_invalidos,
     SQLAlchemyError: banco_indisponivel,
-})
+}, crm_leads)
 app.mount("/revisao", demonstracao)

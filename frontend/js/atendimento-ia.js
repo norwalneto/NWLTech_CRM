@@ -15,8 +15,10 @@ function exibirConfigIA(dados) {
     document.getElementById("ia-remover-chave").hidden = dados.origem_chave !== "crm";
     const auto = document.getElementById("ia-automatica");
     auto.checked = dados.automatica;
-    auto.disabled = !dados.webhook_assinado;
-    document.getElementById("ia-automatica-status").textContent = dados.webhook_assinado
+    auto.disabled = contaCRM.revisao || !dados.webhook_assinado;
+    document.getElementById("ia-automatica-status").textContent = contaCRM.revisao
+        ? "Use o simulador para testar o atendimento com sua chave nesta conta de demonstração."
+        : dados.webhook_assinado
         ? "Use em mensagens recebidas na janela de atendimento. O agente pausa ao encaminhar para uma pessoa."
         : "Informe a chave secreta do app da Meta em Ajustes para liberar a automação.";
     atualizarControlesIAConversa();

@@ -6,6 +6,7 @@ import unittest
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from argon2 import PasswordHasher
 
@@ -54,6 +55,7 @@ class DemonstracaoTests(unittest.TestCase):
         self.assertEqual(self.cliente.get("/revisao/api/leads").json(), {"total": 0, "leads": []})
         self.assertEqual(self.cliente.get("/revisao/api/whatsapp/config").status_code, 200)
         self.assertEqual(self.cliente.post("/revisao/api/whatsapp/config", headers=MUTACAO, json={}).status_code, 403)
+        self.assertEqual(self.cliente.post("/revisao/api/whatsapp/config/ativar-recebimento", headers=MUTACAO).status_code, 403)
         senha = self.cliente.post("/revisao/api/auth/senha", headers=MUTACAO,
                                   json={"senha_atual": SENHA_TESTE, "nova_senha": "outra-senha-ficticia"})
         self.assertEqual(senha.status_code, 403)
@@ -177,6 +179,16 @@ class DemonstracaoTests(unittest.TestCase):
             salvo = self.cliente.post(config, headers=MUTACAO, json=dados)
             self.assertEqual(salvo.status_code, 200, salvo.text)
             self.assertNotIn(segredo, salvo.text)
+            mock_numero = SimpleNamespace(ok=True, json=lambda: {"data": [{"id": "12345"}]})
+            mock_ativar = SimpleNamespace(ok=True, json=lambda: {"success": True})
+            with patch("whatsapp_config.requests.get", return_value=mock_numero), \
+                    patch("whatsapp_config.requests.post", return_value=mock_ativar) as meta_ativar:
+                resposta = self.cliente.post(config + "/ativar-recebimento", headers=MUTACAO)
+                self.assertEqual(resposta.status_code, 200, resposta.text)
+                self.assertIs(resposta.json()["inscricao"], True)
+                self.assertEqual(meta_ativar.call_args.kwargs["headers"]["Authorization"],
+                                 "Bearer " + dados["access_token"])
+                self.assertNotIn(dados["access_token"], resposta.text)
             url = "/revisao" + salvo.json()["webhook"]
             urls.append(url)
             desafio = {"hub.mode": "subscribe", "hub.verify_token": token, "hub.challenge": "123"}

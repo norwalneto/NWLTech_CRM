@@ -595,6 +595,7 @@ function vincularAcoesCRM() {
         "remover-chave-ia": () => removerChaveIA(),
         "copiar-webhook": () => copiarWebhook(),
         "testar-meta": botao => testarConfiguracoesMeta(botao),
+        "ativar-meta": botao => ativarRecebimentoMeta(botao),
         sair: botao => sairCRM(botao),
     };
     const formularios = {

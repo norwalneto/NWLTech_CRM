@@ -28,6 +28,9 @@ async function carregarConfiguracoesMetaSalvas() {
         estado.textContent = basicos && webhook ? "Campos preenchidos" : "Configuração pendente";
         estado.dataset.pronto = String(basicos && webhook);
         document.getElementById("meta-testar").disabled = !basicos;
+        const ativar = document.getElementById("meta-ativar");
+        ativar.hidden = contaCRM.compartilhada;
+        ativar.disabled = !basicos || !webhook || contaCRM.compartilhada;
     } catch (erro) {
         mostrarFeedback("meta-config-feedback", erro.message, "erro");
     }
@@ -58,9 +61,31 @@ async function testarConfiguracoesMeta(botao) {
     botao.disabled = true;
     mostrarFeedback("meta-config-feedback", "Consultando o número na Meta…");
     try {
-        const { telefone } = await apiCRM("/api/whatsapp/config/testar", { method: "POST" });
-        mostrarFeedback("meta-config-feedback",
-            `A Meta confirmou ${telefone || "o número"} nessa conta. Confira a recepção em WhatsApp → Conversas.`, "sucesso");
+        const dados = await apiCRM("/api/whatsapp/config/testar", { method: "POST" });
+        const numero = `Número confirmado: ${dados.telefone || "ID válido"}.`;
+        let mensagem = numero;
+        if (dados.inscricao === true) mensagem += " Aplicativo inscrito na WABA. Envie uma resposta real para validar o webhook.";
+        else if (dados.inscricao === false) mensagem += " Aplicativo ainda não inscrito. Clique em Ativar recebimento.";
+        else if (dados.aviso_inscricao) mensagem += " Inscrição não verificada: " + dados.aviso_inscricao;
+        else if (dados.aplicativos?.length) mensagem += " Apps inscritos: " + dados.aplicativos.join(", ") + ". Não foi possível identificar o app do token; use Ativar recebimento para confirmar.";
+        else if (!contaCRM.compartilhada) mensagem += " Inscrição não confirmada. Use Ativar recebimento.";
+        mostrarFeedback("meta-config-feedback", mensagem, dados.inscricao === true ? "sucesso" : "");
+    } catch (erro) {
+        mostrarFeedback("meta-config-feedback", erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+
+async function ativarRecebimentoMeta(botao) {
+    if (botao.disabled || contaCRM.compartilhada) return;
+    botao.disabled = true;
+    mostrarFeedback("meta-config-feedback", "Inscrevendo o aplicativo na conta do WhatsApp…");
+    try {
+        const dados = await apiCRM("/api/whatsapp/config/ativar-recebimento", { method: "POST" });
+        if (dados.inscricao !== true) throw new Error("A Meta não confirmou a inscrição.");
+        mostrarFeedback("meta-config-feedback", "Meta confirmou a inscrição do aplicativo na WABA. Confira se o campo messages está assinado e envie uma resposta pelo WhatsApp para validar o recebimento.", "sucesso");
     } catch (erro) {
         mostrarFeedback("meta-config-feedback", erro.message, "erro");
     } finally {

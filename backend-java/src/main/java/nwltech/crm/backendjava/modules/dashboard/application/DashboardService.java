@@ -9,6 +9,7 @@ public class DashboardService{
     private final DashboardRepository repository;
     public DashboardService(DashboardRepository repository){this.repository=repository;}
     public void verifyStorage(){repository.verifyStorage();}
+    public void verifyReadiness(){repository.verifyReadiness();}
     public Map<String,Object> panel(String company){
         var m=repository.metrics(company);
         return Map.of("total",m.total(),"em_andamento",m.emAndamento(),"fechados",m.fechados(),"perdidos",m.perdidos(),"taxa_fechamento",m.taxaFechamento(),"etapas",m.etapas(),"tarefas_abertas",m.tarefasAbertas());

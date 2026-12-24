@@ -14,7 +14,7 @@ public class CoreController{
     private final RequestIdentity auth;private final DashboardService dashboard;private final AuthService identities;
     public CoreController(RequestIdentity auth,DashboardService dashboard,AuthService identities){this.auth=auth;this.dashboard=dashboard;this.identities=identities;}
     @GetMapping("/") Object health(){return Map.of("status","online","versao","refatoracao-java");}
-    @GetMapping("/readyz") Object ready(){dashboard.verifyStorage();if(!identities.masterConfigured())throw new CrmException(HttpStatus.SERVICE_UNAVAILABLE,"O acesso administrativo ainda precisa ser configurado.");return Map.of("status","pronto");}
+    @GetMapping("/readyz") Object ready(){dashboard.verifyReadiness();if(!identities.masterConfigured())throw new CrmException(HttpStatus.SERVICE_UNAVAILABLE,"O acesso administrativo ainda precisa ser configurado.");return Map.of("status","pronto");}
     @GetMapping({"/api/status","/revisao/api/status"}) Object status(HttpServletRequest req){auth.require(req);dashboard.verifyStorage();return Map.of("status","online","banco_railway_conectado",false,"banco_local_conectado",true);}
     @GetMapping("/api/painel") Object panel(HttpServletRequest req){return dashboard.panel(auth.require(req).companyId());}
 }

@@ -1,0 +1,9 @@
+.git
+node_modules
+.angular
+dist
+coverage
+*.log
+.env
+.env.*
+.npm-cache

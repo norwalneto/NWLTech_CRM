@@ -17,7 +17,8 @@
       <button class="primary login-submit" type="submit" [disabled]="busy()">{{busy()?'Entrando…':'Entrar no workspace'}}<crm-icon name="arrow"/></button>
     </form>
     @if(options()?.recuperacao||options()?.cadastro||options()?.cadastro_demonstracao){<div class="actions">@if(options()?.recuperacao){<a class="text-link" routerLink="/recuperar" [queryParams]="{finalidade:'recuperacao'}">Esqueci minha senha</a>}@if(options()?.cadastro){<a class="text-link" routerLink="/recuperar" [queryParams]="{finalidade:'cadastro'}">Cadastro por e-mail</a>}@if(options()?.cadastro_demonstracao){<a class="text-link" routerLink="/revisao/cadastro">Usuário de teste</a>}</div>}
-    <div class="login-safe"><crm-icon name="shield"/><p>Este ambiente é separado da produção. A sessão é gerenciada pelo backend, sem armazenar senhas no navegador.</p></div>
+    <div class="login-safe"><crm-icon name="shield"/><p>A sessão é gerenciada pelo backend, sem armazenar senhas no navegador.</p></div>
+  <nav class="legal-links" aria-label="Documentos legais"><a href="/privacidade">Privacidade</a><a href="/exclusao-de-dados">Exclusão de dados</a><a href="/termos">Termos de uso</a></nav>
   </section>
 </main>
 

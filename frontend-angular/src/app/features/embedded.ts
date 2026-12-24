@@ -1,5 +1,4 @@
 import {Component,DestroyRef,inject,signal} from '@angular/core';
-import {RouterLink} from '@angular/router';
 import {Api,RecordValue,Session,readableError} from '../core/api';
 import {Icon} from '../core/icon';
 
@@ -13,7 +12,7 @@ interface Flow{codigo?:string;dados?:{waba_id:string;phone_number_id:string|null
 const allowedOrigins=new Set(['https://www.facebook.com','https://web.facebook.com','https://m.facebook.com','https://business.facebook.com']);
 const digits=/^\d{5,32}$/;
 
-@Component({imports:[RouterLink,Icon],templateUrl:'./embedded.html'})
+@Component({imports:[Icon],templateUrl:'./embedded.html'})
 export class EmbeddedPage{
   private readonly api=inject(Api);private readonly session=inject(Session);private readonly destroy=inject(DestroyRef);
   protected readonly available=signal(false);protected readonly checking=signal(true);protected readonly busy=signal(false);protected readonly ready=signal(false);protected readonly info=signal('');protected readonly error=signal('');

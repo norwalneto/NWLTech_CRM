@@ -3,12 +3,13 @@ import hmac
 from typing import Callable
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from nwl_worker.domain.contracts import AnalyzeRequest, AnalyzeResponse, SearchRequest
 from nwl_worker.application.intelligence import analisar
 from nwl_worker.application.search import executar_busca
 from nwl_worker.domain.errors import WorkerError
-from nwl_worker.infrastructure.configuration import enabled, configured_apify_token, worker_token
+from nwl_worker.infrastructure.configuration import (enabled, configured_apify_token, worker_token,
+    worker_token_configured, runtime_mode, runtime_settings)
 from nwl_worker.infrastructure.providers import query_apify, query_openai
 
 MAX_BODY_BYTES = 4 * 1024 * 1024
@@ -27,8 +28,25 @@ class InternalBoundary:
         async def reject(code: int, detail: str):
             await JSONResponse({"detail": detail}, status_code=code, headers={"Cache-Control": "no-store"})(scope, receive, send)
 
+        # Also fail closed if someone imports ASGI directly, bypassing __main__.
+        mode = runtime_mode()
+        try:
+            runtime_valid = runtime_settings().mode == mode
+        except ValueError:
+            runtime_valid = False
+
+        # Railway HTTP healthchecks do not carry our service token. This sole
+        # exception returns an empty status only, never flags, data or keys.
+        if mode == "railway" and scope.get("path") == "/readyz" and scope.get("method") in {"GET", "HEAD"}:
+            ready = runtime_valid and worker_token_configured()
+            await Response(status_code=204 if ready else 503, headers={"Cache-Control": "no-store"})(scope, receive, send)
+            return
+        if not runtime_valid:
+            await reject(503, "Configuração privada do worker indisponível.")
+            return
+
         token = worker_token().encode("utf-8")
-        if len(token) < 24:
+        if not worker_token_configured():
             await reject(503, "Worker local sem credencial de serviço.")
             return
         headers = scope.get("headers", [])

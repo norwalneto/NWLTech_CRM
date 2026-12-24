@@ -44,6 +44,9 @@ p{overflow-wrap:anywhere}
 }
 .primary{color:#062920;background:linear-gradient(135deg,#76f6ce,#28daa3 90%);border-color:#79f8d2;box-shadow:inset 0 1px 0 #baffdf,0 8px 24px #0ac99026}
 .primary:not(:disabled):hover{background:#8af8d3;box-shadow:0 6px 24px #36e6ad38;transform:translateY(-1px)}
+.primary.whatsapp-connect{background:#25d366;border-color:#25d366;color:#082619;box-shadow:0 4px 16px #25d36628}
+.primary.whatsapp-connect:not(:disabled):hover{background:#46df7f;box-shadow:0 4px 18px #25d36638}
+.primary.whatsapp-connect:disabled{background:#22513b;border-color:#38654c;color:#d3eadd;opacity:.75;box-shadow:none;cursor:not-allowed}
 .secondary,.icon-button{background:linear-gradient(150deg,#293e4d,#203441);color:#edf7fc;border-color:#465b69;box-shadow:inset 0 1px 0 #ffffff0e}
 .secondary:not(:disabled):hover,.icon-button:not(:disabled):hover{background:#304958;border-color:#7190a1}
 .secondary .icon,.primary .icon,.danger .icon{width:17px;height:17px}

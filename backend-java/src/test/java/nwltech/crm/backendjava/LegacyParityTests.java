@@ -81,7 +81,7 @@ class LegacyParityTests {
             }
             public Map<String,Object> post(String path,String token,Map<String,?> data){throw new AssertionError("Nenhum envio esperado");}
         };
-        var service=new MetaChannelService(repo,vault,fake,null,"","","","","");
+        var service=new MetaChannelService(repo,vault,fake,null,"","","","","","","");
         var catalog=service.catalog(company,false,null);assertTrue(catalog.complete());assertEquals(2,catalog.items().size());
         assertEquals("Texto fictício",catalog.items().getFirst().get("corpo"));assertEquals(1,service.catalog(company,true,null).items().size());
     }

@@ -15,13 +15,16 @@ import nwltech.crm.backendjava.shared.web.CrmException;
 @Component
 @Profile({"dev","prod"})
 public class SignedMetaWebhookDecoder implements WebhookDecoder{
-    private final String secret,verify;private final ObjectMapper mapper;
-    public SignedMetaWebhookDecoder(@Value("${crm.whatsapp.app-secret:}")String secret,@Value("${crm.whatsapp.verify-token:}")String verify,ObjectMapper mapper){this.secret=secret;this.verify=verify;this.mapper=mapper;}
+    private final String secret,verify,reviewSecret,reviewVerify;private final ObjectMapper mapper;
+    public SignedMetaWebhookDecoder(@Value("${crm.whatsapp.app-secret:}")String secret,@Value("${crm.whatsapp.verify-token:}")String verify,@Value("${crm.whatsapp.legacy-credentials-key:}")String legacyKey,@Value("${crm.review.webhook-app-secret:}")String reviewSecret,@Value("${crm.review.webhook-verify-token:}")String reviewVerify,ObjectMapper mapper){this.secret=secret;this.verify=MetaWebhookContract.verificationToken(verify,legacyKey);this.reviewSecret=reviewSecret;this.reviewVerify=reviewVerify;this.mapper=mapper;}
     private boolean same(String a,String b){return a!=null&&b!=null&&MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8),b.getBytes(StandardCharsets.UTF_8));}
-    @Override public String verifyChallenge(String mode,String token,String challenge){
-        if(verify.isBlank()||!"subscribe".equals(mode)||!same(verify,token)||challenge==null)throw CrmException.forbidden();return challenge;
+    @Override public String verifyChallenge(String mode,String token,String challenge){return challenge(mode,token,challenge,verify);}
+    @Override public String verifyReviewChallenge(String mode,String token,String challenge){return challenge(mode,token,challenge,reviewVerify);}
+    private String challenge(String mode,String token,String challenge,String expected){
+        if(expected.isBlank())throw new CrmException(HttpStatus.SERVICE_UNAVAILABLE,"Token de verificação não configurado.");
+        if(!"subscribe".equals(mode)||!same(expected,token)||challenge==null||challenge.isEmpty())throw CrmException.forbidden();return challenge;
     }
-    private boolean signed(byte[] raw,String signature){
+    private boolean signed(byte[] raw,String signature,String secret){
         if(secret.isBlank()||signature==null||!signature.startsWith("sha256=")||signature.length()!=71)return false;
         try{Mac hmac=Mac.getInstance("HmacSHA256");hmac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
             return same("sha256="+HexFormat.of().formatHex(hmac.doFinal(raw)),signature.toLowerCase(Locale.ROOT));}catch(Exception e){return false;}
@@ -35,9 +38,12 @@ public class SignedMetaWebhookDecoder implements WebhookDecoder{
         if("interactive".equals(type)){Map<?,?> in=map(data.get("interactive"));String s=val(map(in.get("button_reply")),"title");return s.isBlank()?val(map(in.get("list_reply")),"title"):s;}
         String caption=val(map(data.get(type)),"caption");return caption.isBlank()?"["+type+"]":"["+type+"] "+caption;
     }
-    @Override public List<MetaWebhookEvent> decode(String signature,byte[] raw){
-        if(raw.length>1048576)throw new CrmException(HttpStatus.PAYLOAD_TOO_LARGE,"Payload muito grande.");
-        if(!signed(raw,signature))throw CrmException.forbidden();
+    @Override public List<MetaWebhookEvent> decode(String signature,byte[] raw){return decode(signature,raw,secret);}
+    @Override public List<MetaWebhookEvent> decodeReview(String signature,byte[] raw){return decode(signature,raw,reviewSecret);}
+    private List<MetaWebhookEvent> decode(String signature,byte[] raw,String secret){
+        if(secret.isBlank())throw new CrmException(HttpStatus.SERVICE_UNAVAILABLE,"App Secret não configurado.");
+        if(raw.length>3*1024*1024)throw new CrmException(HttpStatus.PAYLOAD_TOO_LARGE,"Payload muito grande.");
+        if(!signed(raw,signature,secret))throw CrmException.forbidden();
         Map<?,?> payload;try{payload=mapper.readValue(raw,Map.class);}catch(Exception ex){throw CrmException.invalid("JSON inválido.");}
         List<MetaWebhookEvent> events=new ArrayList<>();if(!"whatsapp_business_account".equals(val(payload,"object")))return events;
         for(Object e:list(payload.get("entry"))){Map<?,?> entry=map(e);String waba=val(entry,"id");

@@ -26,9 +26,9 @@ public class SecurityConfiguration{
             .httpBasic(AbstractHttpConfigurer::disable).formLogin(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable)
             .requestCache(AbstractHttpConfigurer::disable)
             .csrf(c->c.csrfTokenRepository(csrf).csrfTokenRequestHandler(handler)
-                .ignoringRequestMatchers("/webhook","/api/webhook/**","/api/auth/login","/api/auth/codigo","/api/auth/confirmar","/api/auth/registrar","/revisao/api/auth/login","/revisao/api/auth/codigo","/revisao/api/auth/confirmar","/revisao/api/auth/registrar","/api/empresas/convites/aceitar"))
+                .ignoringRequestMatchers("/webhook","/api/webhook/**","/api/webhooks/whatsapp/empresas","/revisao/webhook","/api/auth/login","/api/auth/codigo","/api/auth/confirmar","/api/auth/registrar","/revisao/api/auth/login","/revisao/api/auth/codigo","/revisao/api/auth/confirmar","/revisao/api/auth/registrar","/api/empresas/convites/aceitar"))
             .authorizeHttpRequests(r->r
-                .requestMatchers("/","/readyz","/webhook","/api/webhook/**").permitAll()
+                .requestMatchers("/","/readyz","/webhook","/api/webhook/**","/api/webhooks/whatsapp/empresas","/revisao/webhook").permitAll()
                 .requestMatchers("/api/auth/opcoes","/api/auth/login","/api/auth/codigo","/api/auth/confirmar","/api/auth/registrar",
                     "/revisao/api/auth/opcoes","/revisao/api/auth/login","/revisao/api/auth/codigo","/revisao/api/auth/confirmar","/revisao/api/auth/registrar",
                     "/api/empresas/convites/aceitar").permitAll()

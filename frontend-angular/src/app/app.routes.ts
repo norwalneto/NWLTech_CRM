@@ -15,6 +15,7 @@ export const routes:Routes=[
     {path:'modelos',loadComponent:()=>import('./features/templates').then(m=>m.TemplatesPage),title:'Modelos WhatsApp | NWL Tech CRM'},
     {path:'atendimento',loadComponent:()=>import('./features/inbox').then(m=>m.InboxPage),title:'Atendimento | NWL Tech CRM'},
     {path:'tarefas',loadComponent:()=>import('./features/tasks').then(m=>m.TasksPage),title:'Minha agenda | NWL Tech CRM'},
+    {path:'whatsapp/conectar',pathMatch:'full',redirectTo:'conectar-whatsapp'},
     {path:'conectar-whatsapp',loadComponent:()=>import('./features/embedded').then(m=>m.EmbeddedPage),title:'Conexão WhatsApp | NWL Tech CRM'},
     {path:'ajustes',loadComponent:()=>import('./features/settings').then(m=>m.SettingsPage),title:'Configurações | NWL Tech CRM'},
     {path:'inteligencia',loadComponent:()=>import('./features/intelligence').then(m=>m.IntelligencePage),title:'Inteligência | NWL Tech CRM'},

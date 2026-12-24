@@ -33,7 +33,7 @@ public class EmbeddedSignupService{
     }
     private Account owner(Account account){
         if(!Set.of("master","owner").contains(account.role()))throw CrmException.forbidden();
-        graph.requireEnabled();if(!appId.matches("[0-9]{5,32}")||!configId.matches("[0-9]{5,32}")||secret.isBlank())throw CrmException.conflict("Cadastro incorporado não configurado neste ambiente.");
+        graph.requireEnabled();if(!channels.embeddedConfigured()||!appId.matches("[0-9]{5,32}")||!configId.matches("[0-9]{5,32}")||secret.isBlank())throw CrmException.conflict("Cadastro incorporado não configurado neste ambiente.");
         return account;
     }
     private String hash(String s){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}

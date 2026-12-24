@@ -45,7 +45,7 @@ class WebhookMigrationTests{
         return "sha256="+HexFormat.of().formatHex(m.doFinal(raw.getBytes(StandardCharsets.UTF_8)));
     }
     private void deliver(String body)throws Exception{
-        mvc.perform(post("/api/webhook/whatsapp/empresas").header("X-Hub-Signature-256",signature(body)).contentType(MediaType.APPLICATION_JSON).content(body.getBytes(StandardCharsets.UTF_8))).andExpect(status().isOk());
+        mvc.perform(post("/api/webhooks/whatsapp/empresas").header("X-Hub-Signature-256",signature(body)).contentType(MediaType.APPLICATION_JSON).content(body.getBytes(StandardCharsets.UTF_8))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("recebido"));
     }
     private String event(String waba,String phone,String messageId,boolean echo){
         String field=echo?"smb_message_echoes":"messages",messages=echo?"message_echoes":"messages",direction=echo?"to":"from";
@@ -76,8 +76,18 @@ class WebhookMigrationTests{
         assertTrue(chats.list(b.companyId(),"todas",true).isEmpty());
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_v2_ai_jobs",Integer.class));
     }
+    @Test void legacyCompanyWebhookRejectsAlteredBodyAndReviewIsClosed()throws Exception{
+        String original=event("111111","222222","wamid.test-tamper",false);
+        mvc.perform(post("/api/webhooks/whatsapp/empresas").header("X-Hub-Signature-256",signature(original)).contentType(MediaType.APPLICATION_JSON).content(original+" ")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/webhooks/whatsapp/empresas").contentType(MediaType.APPLICATION_JSON).content(original)).andExpect(status().isForbidden());
+        mvc.perform(post("/revisao/webhook").header("X-Hub-Signature-256",signature(original)).contentType(MediaType.APPLICATION_JSON).content(original)).andExpect(status().isNotFound());
+    }
     @Test void challengeVerification()throws Exception{
-        mvc.perform(get("/api/webhook/whatsapp/empresas").param("hub.mode","subscribe").param("hub.verify_token","verificacao-sintetica-de-teste").param("hub.challenge","12345")).andExpect(status().isOk()).andExpect(content().string("12345"));
+        for(String route:List.of("/api/webhooks/whatsapp/empresas","/api/webhook/whatsapp/empresas","/api/webhook/whatsapp","/webhook")){
+            mvc.perform(get(route).param("hub.mode","subscribe").param("hub.verify_token","verificacao-sintetica-de-teste").param("hub.challenge","12345")).andExpect(status().isOk()).andExpect(content().string("12345"));
+        }
+        mvc.perform(get("/api/webhooks/whatsapp/empresas").param("hub.mode","subscribe").param("hub.verify_token","verificacao-sintetica-de-teste").param("hub.challenge","")).andExpect(status().isForbidden());
+        mvc.perform(get("/revisao/webhook").param("hub.mode","subscribe").param("hub.verify_token","verificacao-sintetica-de-teste").param("hub.challenge","12345")).andExpect(status().isNotFound());
         mvc.perform(get("/api/webhook/whatsapp").param("hub.mode","subscribe").param("hub.verify_token","errado").param("hub.challenge","123")).andExpect(status().isForbidden());
     }
 }

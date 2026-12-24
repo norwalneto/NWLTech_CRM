@@ -9,6 +9,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import nwltech.crm.backendjava.modules.whatsapp.domain.ChannelRepository;
 import nwltech.crm.backendjava.modules.whatsapp.domain.MetaGateway;
+import nwltech.crm.backendjava.modules.whatsapp.domain.MetaWebhookContract;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import nwltech.crm.backendjava.shared.web.CrmException;
@@ -20,8 +21,8 @@ import nwltech.crm.backendjava.modules.leads.application.LeadService;
 public class MetaChannelService{
     private final ChannelRepository repository;private final SecretVault vault;private final MetaGateway graph;private final ConversationService chats;
     private final String appSecret,verifyToken,callback,embeddedApp,embeddedConfig;
-    public MetaChannelService(ChannelRepository repository,SecretVault vault,MetaGateway graph,ConversationService chats,@Value("${crm.whatsapp.app-secret:}")String appSecret,@Value("${crm.whatsapp.verify-token:}")String verifyToken,@Value("${crm.whatsapp.callback:}")String callback,@Value("${crm.whatsapp.app-id:}")String embeddedApp,@Value("${crm.whatsapp.config-id:}")String embeddedConfig){
-        this.repository=repository;this.vault=vault;this.graph=graph;this.chats=chats;this.appSecret=appSecret;this.verifyToken=verifyToken;this.callback=callback;this.embeddedApp=embeddedApp;this.embeddedConfig=embeddedConfig;
+    public MetaChannelService(ChannelRepository repository,SecretVault vault,MetaGateway graph,ConversationService chats,@Value("${crm.whatsapp.app-secret:}")String appSecret,@Value("${crm.whatsapp.verify-token:}")String verifyToken,@Value("${crm.whatsapp.callback:}")String callback,@Value("${crm.whatsapp.app-id:}")String embeddedApp,@Value("${crm.whatsapp.config-id:}")String embeddedConfig,@Value("${crm.whatsapp.legacy-credentials-key:}")String legacyKey,@Value("${crm.whatsapp.public-origin:}")String publicOrigin){
+        this.repository=repository;this.vault=vault;this.graph=graph;this.chats=chats;this.appSecret=appSecret;this.verifyToken=MetaWebhookContract.verificationToken(verifyToken,legacyKey);this.callback=MetaWebhookContract.callback(callback,publicOrigin);this.embeddedApp=embeddedApp;this.embeddedConfig=embeddedConfig;
     }
     public record Channel(String waba,String phone,String token,boolean verified){}
     public Channel channel(String company,boolean reveal){
@@ -29,17 +30,21 @@ public class MetaChannelService{
         if(result.isEmpty())return new Channel("","","",false);
         var r=result.get();return new Channel(r.waba(),r.phone(),reveal?vault.open(company+":meta",r.encryptedToken()):r.encryptedToken(),r.verified());
     }
+    public boolean embeddedConfigured(){
+        return graph.enabled()&&embeddedApp.matches("[0-9]{5,32}")&&embeddedConfig.matches("[0-9]{5,32}")
+           &&appSecret.length()>=16&&!callback.isBlank()&&verifyToken.length()>=24;
+    }
     public Map<String,Object> config(String company){
         Channel ch=channel(company,false);boolean token=!ch.token().isBlank();
         boolean subscribed=isSubscribed(company);var stored=repository.find(company);
         Long expiry=stored.map(ChannelRepository.Channel::expiresAt).orElse(null);
         boolean valid=expiry==null||expiry>Instant.now().getEpochSecond(),connected=ch.verified()&&token&&subscribed&&valid;
-        Map<String,Object> embedded=new LinkedHashMap<>();embedded.put("disponivel",graph.enabled()&&!embeddedApp.isBlank()&&!embeddedConfig.isBlank()&&!appSecret.isBlank());
+        Map<String,Object> embedded=new LinkedHashMap<>();embedded.put("disponivel",embeddedConfigured());
         embedded.put("conectado",connected);embedded.put("vinculado",!ch.phone().isBlank());embedded.put("autorizado",token&&valid);
         embedded.put("telefone",stored.map(ChannelRepository.Channel::displayPhone).orElse(""));embedded.put("nome_verificado",stored.map(ChannelRepository.Channel::verifiedName).orElse(""));
         embedded.put("expira_em",expiry);
         Map<String,Object> config=new LinkedHashMap<>();
-        config.put("sucesso",true);config.put("webhook","/api/webhook/whatsapp/empresas");config.put("phone_number_id",ch.phone());config.put("waba_id",ch.waba());
+        config.put("sucesso",true);config.put("webhook",MetaWebhookContract.COMPANY_CALLBACK);config.put("phone_number_id",ch.phone());config.put("waba_id",ch.waba());
         config.put("configurados",Map.of("phone_number_id",!ch.phone().isBlank(),"waba_id",!ch.waba().isBlank(),"access_token",token,"verify_token",!verifyToken.isBlank(),"app_secret",!appSecret.isBlank()));
         config.put("do_ambiente",List.of("verify_token","app_secret"));config.put("canal_ativo","empresa");config.put("coexistencia",embedded);
         config.put("integracao_real_habilitada",graph.enabled());config.put("conectado",connected);config.put("recebimento_ativo",subscribed&&valid);

@@ -1,11 +1,11 @@
 import {Component, computed, inject, input, OnInit, signal} from '@angular/core';
-import {ReactiveFormsModule, FormBuilder, Validators} from '@angular/forms';
+import {FormsModule, ReactiveFormsModule, FormBuilder, Validators} from '@angular/forms';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {Api,Lead,LeadDraft,arrayFrom,readableError,RecordValue} from '../core/api';
 import {Icon} from '../core/icon';
 import {STAGES} from './overview';
 import {canonicalPhone,matchesContact,safeWebsite} from '../core/contact';
-@Component({imports:[ReactiveFormsModule,RouterLink,Icon],templateUrl:'./leads.html'})
+@Component({imports:[FormsModule,ReactiveFormsModule,RouterLink,Icon],templateUrl:'./leads.html'})
 export class LeadsPage implements OnInit{
   private readonly api=inject(Api);private readonly route=inject(ActivatedRoute);private readonly fb=inject(FormBuilder);
   readonly mode=input<'pipeline'|'clients'>('pipeline');

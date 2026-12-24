@@ -13,7 +13,7 @@
 }@else if(!panelError()){<section class="metrics" aria-busy="true">@for(i of [1,2,3,4];track i){<article class="panel loading-card"><i></i><i></i></article>}</section>}
 <div class="two-column overview-main">
   <section class="panel section-card">
-    <div class="section-heading"><div><p class="eyebrow">FUNIL COMERCIAL</p><h2>Os negócios, por etapa</h2></div><a class="text-link" routerLink="/pipeline">Abrir pipeline <crm-icon name="arrow"/></a></div>
+    <div class="section-heading"><div><p class="eyebrow">FUNIL COMERCIAL</p><h2>Os negócios, por etapa</h2></div><a class="text-link" routerLink="/pipeline">Abrir Kanban <crm-icon name="arrow"/></a></div>
     @if(panel();as p){
       @for(stage of stages;track stage.key){<div class="bar-row"><div><span><i class="status-dot" [class]="stage.color"></i>{{stage.label}}</span><strong>{{p.etapas[stage.key]??0}}</strong></div><div class="bar-track"><i [class]="stage.color" [style.width.%]="percent(p.etapas[stage.key]??0)"></i></div></div>}
       @if(!p.total){<p class="subtle-hint">Cadastre seu primeiro lead ou receba uma conversa para alimentar o funil.</p>}
@@ -50,5 +50,5 @@
 
 
 
-<section class="panel section-card"><div class="section-heading"><div><p class="eyebrow">CONVERSÕES</p><h2>Negócios marcados como fechados</h2></div><a class="text-link" routerLink="/pipeline">Ver pipeline <crm-icon name="arrow"/></a></div>@if(leads()){@for(lead of won();track lead.id){<a class="list-row" routerLink="/clientes" [queryParams]="{lead:lead.id}"><span class="avatar soft">{{initials(lead.nome)}}</span><span><strong>{{lead.nome}}</strong><small>{{lead.nicho||lead.cidade||'Negócio marcado como fechado'}}</small></span><span class="badge green">Fechado</span></a>}@empty{<div class="empty-state compact"><crm-icon name="check"/><p>Nenhum negócio marcado como fechado.</p></div>}}@else if(leadError()){<p class="notice error">{{leadError()}}</p>}@else{<p class="muted">Carregando registros…</p>}</section>
+<section class="panel section-card"><div class="section-heading"><div><p class="eyebrow">CONVERSÕES</p><h2>Negócios marcados como fechados</h2></div><a class="text-link" routerLink="/pipeline">Ver Kanban <crm-icon name="arrow"/></a></div>@if(leads()){@for(lead of won();track lead.id){<a class="list-row" routerLink="/clientes" [queryParams]="{lead:lead.id}"><span class="avatar soft">{{initials(lead.nome)}}</span><span><strong>{{lead.nome}}</strong><small>{{lead.nicho||lead.cidade||'Negócio marcado como fechado'}}</small></span><span class="badge green">Fechado</span></a>}@empty{<div class="empty-state compact"><crm-icon name="check"/><p>Nenhum negócio marcado como fechado.</p></div>}}@else if(leadError()){<p class="notice error">{{leadError()}}</p>}@else{<p class="muted">Carregando registros…</p>}</section>
 

@@ -29,6 +29,11 @@ public class LeadService implements LeadLookup{
     private Lead aggregate(String company,String id){return repository.findById(company,id).orElseThrow(CrmException::notFound);}
     @Override public Map<String,Object> get(String company,String id){return view(aggregate(company,id));}
     @Override public boolean exists(String company,String id){return repository.findById(company,id).isPresent();}
+    /** A known contact in this tenant can be linked without creating a new lead. */
+    public Optional<String> findKnownContact(String company,String phone){
+        String key=PhoneNumber.canonical(phone);
+        return key==null?Optional.empty():repository.findByPhone(company,key).map(Lead::id);
+    }
     @Transactional public String add(String company,Map<String,Object> in){return addInternal(company,in,true);}
     @Transactional public String importLead(String company,Map<String,Object> in){return addInternal(company,in,false);}
     private String addInternal(String company,Map<String,Object> in,boolean analyze){

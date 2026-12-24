@@ -49,13 +49,17 @@ public class ConversationService{
         if((canonical==null&&businessId.isBlank())||businessId.length()>160)return null;
         String key=canonical!=null?"tel:"+canonical:"bsuid:"+businessId;
         var existing=repository.findContact(company,key,businessId);
-        boolean inbound="received".equals(direction);String lead=inbound&&canonical!=null?leads.inbound(company,canonical,name):null;
+        boolean inbound="received".equals(direction);
+        String lead=canonical==null?null:inbound?leads.inbound(company,canonical,name):leads.findKnownContact(company,canonical).orElse(null);
         String id;
         if(existing.isEmpty()){
             id=UUID.randomUUID().toString();String display=name==null||name.isBlank()?Objects.toString(canonical,"Contato WhatsApp"):name;display=cut(display,255);
             repository.insert(new Conversation(id,company,key,Objects.toString(canonical,""),businessId,display,lead,0,false,null,"",false,0,0));
         }else{
-            Conversation contact=existing.get();id=contact.id();if(lead==null)lead=contact.leadId();else repository.linkLead(company,id,lead);
+            Conversation contact=existing.get();id=contact.id();
+            // An outbound message can fill an empty association, not replace an existing one.
+            if(lead==null||(!inbound&&contact.leadId()!=null))lead=contact.leadId();
+            else repository.linkLead(company,id,lead);
             if(contact.phone().isBlank()&&canonical!=null)repository.linkPhone(company,id,key,canonical);
             if(contact.bsuid().isBlank()&&!businessId.isBlank())repository.linkBusinessId(company,id,businessId);
         }

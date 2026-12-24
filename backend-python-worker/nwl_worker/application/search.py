@@ -3,14 +3,14 @@ import math
 from hashlib import sha256
 import re
 from urllib.parse import urlsplit
-from nwl_worker.domain.contracts import SearchRequest
+from nwl_worker.domain.contracts import SearchRequest, clip_java_text
 from nwl_worker.domain.errors import WorkerError
 from nwl_worker.application.ports import SearchGateway
 
 def clean(value, limit: int) -> str:
     if not isinstance(value, str):
         return ""
-    return value.strip()[:limit]
+    return clip_java_text(value.strip(), limit)
 
 
 def formatar_link_whatsapp(telefone: str) -> str:
@@ -43,7 +43,7 @@ def safe_score(value) -> float:
     try:
         score = float(value or 0)
         return score if math.isfinite(score) and 0 <= score <= 5 else 0.0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0.0
 
 
@@ -83,7 +83,8 @@ def executar_busca(req: SearchRequest, *, search_enabled: bool, configured_token
             continue
         phone = clean(item.get("phone") or item.get("phoneUnformatted"), 60)
         pid = (item.get("placeId") or "") if isinstance(item.get("placeId"), str) else ""
-        pid = pid.strip()
+        # A resposta de um provedor pode conter Unicode malformado.
+        pid = clip_java_text(pid.strip(), 2 * len(pid))
         # IDs Google normais mantêm o prefixo legado. Um ID longo não pode
         # exceder o campo Java de 120 caracteres nem ser truncado (colisões).
         if len(pid.encode("utf-16-le")) // 2 > 114:

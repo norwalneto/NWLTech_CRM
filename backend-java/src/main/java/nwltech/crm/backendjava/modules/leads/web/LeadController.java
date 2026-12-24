@@ -20,6 +20,9 @@ public class LeadController {
       @RequestParam(required=false)String nicho,@RequestParam(defaultValue="false")boolean apenas_sem_site){
         var rows=leads.list(company(req),status,cidade,nicho,apenas_sem_site);return Map.of("total",rows.size(),"leads",rows);
     }
+    @GetMapping("/{id}") Object detail(HttpServletRequest req,@PathVariable String id){
+        return Map.of("sucesso",true,"lead",leads.get(company(req),id));
+    }
     @PostMapping Object add(HttpServletRequest req,@RequestBody Map<String,Object> body){
         String company=company(req);String id=leads.add(company,body);
         return Map.of("sucesso",true,"lead",leads.get(company,id),"resumo",Map.of("inseridos",1,"duplicados_ignorados",0),"leads",all(company));

@@ -1,4 +1,4 @@
-import {Component,computed,DestroyRef,ElementRef,inject,signal,OnInit,viewChild} from '@angular/core';
+import {Component,computed,effect,DestroyRef,ElementRef,inject,signal,OnInit,viewChild} from '@angular/core';
 import {ReactiveFormsModule,FormBuilder,FormControl,Validators} from '@angular/forms';
 import {ActivatedRoute,RouterLink} from '@angular/router';
 import {DatePipe} from '@angular/common';
@@ -6,6 +6,7 @@ import {Api,AIReply,Conversation,Lead,Session,arrayFrom,readableError} from '../
 import {canonicalPhone,matchesContact,phoneEquivalent} from '../core/contact';
 import {WhatsAppTemplate,templateBody} from '../core/whatsapp-template';
 import {Icon} from '../core/icon';
+import {STAGES} from './overview';
 type InboxFilter='all'|'unread'|'waiting'|'window'|'archive';
 @Component({imports:[ReactiveFormsModule,DatePipe,RouterLink,Icon],templateUrl:'./inbox.html'})
 export class InboxPage implements OnInit{
@@ -26,8 +27,12 @@ export class InboxPage implements OnInit{
   protected readonly selectedTemplateData=computed(()=>this.templates()?.find(t=>t.name+'|'+t.language===this.selectedTemplate()));
   protected readonly templateBody=templateBody;
   protected readonly integrationEnabled=signal<boolean|null>(null);
+  protected readonly linkedLead=signal<Lead|null>(null);protected readonly linkedLeadError=signal('');protected readonly linkedLeadLoading=signal(false);
+  private readonly linkedLeadId=computed(()=>this.current()?.lead_id??null);
+  protected leadStage(lead:Lead):string{return STAGES.find(s=>s.key===lead.status_kanban)?.label??lead.status_kanban;}
+  protected leadColor(lead:Lead):string{return STAGES.find(s=>s.key===lead.status_kanban)?.color??'neutral';}
   private readonly drafts=new Map<string,string>();private readonly marking=new Set<string>();private request=0;private revision=0;private syncing=false;private active=true;private timer:number|undefined;
-  constructor(){this.destroy.onDestroy(()=>{this.active=false;if(this.timer!==undefined)window.clearInterval(this.timer);this.drafts.clear();});}
+  constructor(){effect((cleanup)=>{const id=this.linkedLeadId();let valid=true;cleanup(()=>{valid=false;});this.linkedLead.set(null);this.linkedLeadError.set('');this.linkedLeadLoading.set(!!id);if(!id)return;void this.api.get<{lead:Lead}>('/api/leads/'+encodeURIComponent(id)).then(r=>{if(valid&&this.active&&this.linkedLeadId()===id){if(r.lead?.id!==id)throw new Error('O servidor não confirmou o lead vinculado.');this.linkedLead.set(r.lead);}}).catch(e=>{if(valid&&this.active)this.linkedLeadError.set(readableError(e));}).finally(()=>{if(valid&&this.active)this.linkedLeadLoading.set(false);});});this.destroy.onDestroy(()=>{this.active=false;if(this.timer!==undefined)window.clearInterval(this.timer);this.drafts.clear();});}
   async ngOnInit():Promise<void>{
     await Promise.all([this.load(),this.loadContacts(),this.api.get<{integracao_real_habilitada?:boolean;canal_revisao_provisionado?:boolean}>('/api/whatsapp/config').then(c=>this.integrationEnabled.set(c.integracao_real_habilitada===true&&(!this.session.account()?.revisao||c.canal_revisao_provisionado===true))).catch(()=>{})]);
     if(!this.active)return;
@@ -118,7 +123,7 @@ export class InboxPage implements OnInit{
   }
   protected async send(template=false):Promise<void>{
     const c=this.current(),contact=this.contactForm.getRawValue(),value=this.compose.value.trim();
-    if(this.integrationEnabled()===false||this.sending()||(!c&&(!this.draftContact()||!canonicalPhone(contact.telefone))))return;
+    if(this.integrationEnabled()!==true||this.sending()||(!c&&(!this.draftContact()||!canonicalPhone(contact.telefone))))return;
     if(!template&&(!c?.janela_24h||!value||this.compose.invalid))return;
     const chosen=this.selectedTemplateData();if(template&&(!chosen||chosen.status!=='APPROVED'))return;
     this.sending.set(true);this.threadError.set('');this.info.set('');++this.revision;

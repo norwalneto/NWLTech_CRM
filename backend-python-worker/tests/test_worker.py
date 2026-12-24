@@ -303,3 +303,100 @@ def test_invalid_material_name_or_controls_are_rejected_without_provider(client,
         assert r.status_code == 422
         assert KEY not in r.text
     requests.post.assert_not_called()
+
+
+def test_utf16_upload_can_expand_when_java_decodes_to_utf8(client, monkeypatch):
+    monkeypatch.setenv("CRM_V2_ENABLE_OPENAI", "true")
+    fake = Mock(return_value=upstream(200, ai_result()))
+    monkeypatch.setattr(requests, "post", fake)
+    # 90 KiB em UTF-16 antes do BOM; mais de 128 KiB como UTF-8.
+    material = "# Sistema\n" + "漢" * 45000
+    assert len(material.encode("utf-16")) <= 131072
+    assert len(material.encode("utf-8")) > 131072
+    r = client.post("/internal/ai/analyze", headers=AUTH, json={
+        "api_key": KEY, "mensagens": [{"direcao":"received", "tipo":"text", "texto":"sistema"}],
+        "materiais": [{"nome":"catalogo.txt", "conteudo":material}]
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["materiais_consultados"] == ["catalogo.txt"]
+    fake.reset_mock()
+    # Não cabe em nenhum dos formatos originais aceitos pelo Java.
+    body = {"api_key": KEY, "modo":"insight", "contexto":{"lead":"teste"},
+            "materiais":[{"nome":"catalogo.txt", "conteudo":"漢"*65536}]}
+    assert client.post("/internal/ai/analyze", headers=AUTH, json=body).status_code == 422
+    fake.assert_not_called()
+
+
+def test_sequential_company_ai_requests_remain_isolated(client, monkeypatch):
+    monkeypatch.setenv("CRM_V2_ENABLE_OPENAI", "true")
+    fake = Mock(side_effect=[upstream(200, ai_result()), upstream(200, ai_result())])
+    monkeypatch.setattr(requests, "post", fake)
+    for tenant, service, key in (("A", "sistema", "TEST_ONLY_TENANT_A_PROVIDER_KEY"),
+                                 ("B", "fotografia", "TEST_ONLY_TENANT_B_PROVIDER_KEY")):
+        body = {"api_key": key, "modelo": "gpt-5-mini", "instrucoes": f"Regra {tenant}",
+                "conhecimento": f"Empresa {tenant}: {service}",
+                "mensagens": [{"direcao":"received", "tipo":"text", "texto":service}],
+                "materiais": [{"nome":f"catalogo-{tenant}.txt", "conteudo":service}],
+                "contexto": {"empresa":tenant}}
+        r = client.post("/internal/ai/analyze", headers=AUTH, json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["materiais_consultados"] == [f"catalogo-{tenant}.txt"]
+    first, second = [call.kwargs for call in fake.call_args_list]
+    assert first["headers"]["Authorization"] == "Bearer TEST_ONLY_TENANT_A_PROVIDER_KEY"
+    assert second["headers"]["Authorization"] == "Bearer TEST_ONLY_TENANT_B_PROVIDER_KEY"
+    payload_a = json.loads(first["json"]["input"][0]["content"])
+    payload_b = json.loads(second["json"]["input"][0]["content"])
+    assert payload_a["fatos_empresa"] == "Empresa A: sistema"
+    assert payload_b["fatos_empresa"] == "Empresa B: fotografia"
+    assert payload_a["orientacoes_empresa"] == "Regra A"
+    assert payload_b["orientacoes_empresa"] == "Regra B"
+    assert "catalogo-B.txt" not in json.dumps(payload_a)
+    assert "catalogo-A.txt" not in json.dumps(payload_b)
+    assert "TEST_ONLY" not in json.dumps(payload_a) + json.dumps(payload_b)
+
+
+def test_reply_is_redacted_before_truncation_and_fits_java_string(client, monkeypatch):
+    monkeypatch.setenv("CRM_V2_ENABLE_OPENAI", "true")
+    fake = Mock(side_effect=[upstream(200, ai_result(resposta="x" * 3480 + TOKEN)),
+                             upstream(200, ai_result(resposta="😀" * 3000))])
+    monkeypatch.setattr(requests, "post", fake)
+    body = {"api_key":KEY, "mensagens":[{"direcao":"received", "tipo":"text", "texto":"Serviços"}]}
+    first = client.post("/internal/ai/analyze", headers=AUTH, json=body)
+    second = client.post("/internal/ai/analyze", headers=AUTH, json=body)
+    assert first.status_code == second.status_code == 200
+    assert TOKEN[:15] not in first.json()["resposta"]
+    assert "[dado protegido]" in first.json()["resposta"]
+    assert len(second.json()["resposta"].encode("utf-16-le")) // 2 == 3500
+
+
+def test_search_lead_unicode_fields_fit_java_limits(client, monkeypatch):
+    monkeypatch.setenv("CRM_V2_ENABLE_PAID_SEARCH", "true")
+    monkeypatch.setenv("CRM_V2_APIFY_TOKEN", "apify_api_falso_teste_apenas")
+    monkeypatch.setattr(requests, "post", Mock(return_value=upstream(200, [
+        {"title":"😀" * 200, "city":"😀" * 100, "address":"Endereço fictício"}
+    ])))
+    r = client.post("/internal/search", headers=AUTH, json={"nicho":"comercio","estado":"PE"})
+    assert r.status_code == 200, r.text
+    lead = r.json()["leads"][0]
+    assert len(lead["nome"].encode("utf-16-le")) // 2 <= 255
+    assert len(lead["cidade"].encode("utf-16-le")) // 2 <= 120
+
+
+def test_health_reports_flags_without_provider_calls(client, monkeypatch):
+    monkeypatch.setenv("CRM_V2_ENABLE_PAID_SEARCH", "true")
+    monkeypatch.setenv("CRM_V2_ENABLE_OPENAI", "true")
+    assert client.get("/internal/health", headers=AUTH).json() == {
+        "status":"ok", "buscador_habilitado":True, "openai_habilitada":True}
+    requests.post.assert_not_called()
+
+
+def test_provider_limits_remain_503_and_do_not_expose_response(client, monkeypatch):
+    monkeypatch.setenv("CRM_V2_ENABLE_PAID_SEARCH", "true")
+    monkeypatch.setenv("CRM_V2_ENABLE_OPENAI", "true")
+    fake = Mock(side_effect=[upstream(429, {"error": KEY}), upstream(429, {"error": KEY})])
+    monkeypatch.setattr(requests, "post", fake)
+    search = client.post("/internal/search", headers=AUTH, json={"nicho":"comercio","estado":"PE","api_key":KEY})
+    ai = client.post("/internal/ai/analyze", headers=AUTH, json={"api_key":KEY,"modo":"insight","contexto":{"lead":"teste"}})
+    assert search.status_code == ai.status_code == 503
+    assert KEY not in search.text and KEY not in ai.text
+    assert fake.call_count == 2

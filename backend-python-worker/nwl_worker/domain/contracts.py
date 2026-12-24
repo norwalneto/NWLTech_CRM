@@ -6,6 +6,23 @@ import re
 import unicodedata
 
 
+def clip_java_text(value: str, limit: int) -> str:
+    """Truncate without splitting surrogate pairs, using Java String length units."""
+    units = 0
+    result = []
+    for char in value:
+        code = ord(char)
+        if 0xD800 <= code <= 0xDFFF:
+            # Normalize malformed upstream output instead of emitting a lone surrogate.
+            char, code = "\ufffd", 0xFFFD
+        width = 2 if code > 0xFFFF else 1
+        if units + width > limit:
+            break
+        result.append(char)
+        units += width
+    return "".join(result)
+
+
 class InternalModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -70,8 +87,11 @@ class Material(InternalModel):
     def readable_material(cls, text):
         if not isinstance(text, str):
             return text
-        if len(text.encode("utf-8")) > 131072:
-            raise ValueError("Cada material pode ocupar até 128 KiB em UTF-8.")
+        utf8_size = len(text.encode("utf-8"))
+        # O Java valida 128 KiB do arquivo original (UTF-8 ou UTF-16 com BOM).
+        # A conversão UTF-16 -> UTF-8 pode aumentar o tamanho do texto enviado.
+        if utf8_size > 131072 and len(text.encode("utf-16-le")) + 2 > 131072:
+            raise ValueError("Material excede o limite de um arquivo original de 128 KiB.")
         text = text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n").strip()
         if not text or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", text):
             raise ValueError("Material de texto inválido.")

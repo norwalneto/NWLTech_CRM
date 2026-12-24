@@ -4,7 +4,7 @@ import re
 import unicodedata
 from typing import Any
 from pydantic import ValidationError
-from nwl_worker.domain.contracts import AnalyzeRequest, AnalyzeResponse, ModelSuggestion, LeadSuggestion
+from nwl_worker.domain.contracts import AnalyzeRequest, AnalyzeResponse, ModelSuggestion, LeadSuggestion, clip_java_text
 from nwl_worker.domain.errors import WorkerError
 from nwl_worker.application.ports import OpenAIGateway
 
@@ -253,20 +253,19 @@ def analisar(req: AnalyzeRequest, *, openai_enabled: bool, service_token: str, g
         decoded = json.loads(raw)
         if not isinstance(decoded, dict):
             raise ValueError()
-        for field, length in (("resposta", 3500), ("resumo", 2500), ("proxima_acao", 1200)):
+        # Redação precisa ocorrer antes de truncar; cortar no meio de um segredo
+        # impediria uma substituição exata e poderia devolver parte da credencial.
+        # Java String.length conta unidades UTF-16, não code points Python.
+        for field, length in (("resposta", 3500), ("resumo", 2500), ("proxima_acao", 1000)):
             if isinstance(decoded.get(field), str):
-                decoded[field] = decoded[field].strip()[:length]
+                decoded[field] = clip_java_text(redact(decoded[field], secrets).strip(), length)
         if isinstance(decoded.get("dados_lead"), dict):
             for field, length in (("nome", 255), ("necessidade", 1200)):
                 if isinstance(decoded["dados_lead"].get(field), str):
-                    decoded["dados_lead"][field] = decoded["dados_lead"][field].strip()[:length]
+                    decoded["dados_lead"][field] = clip_java_text(redact(decoded["dados_lead"][field], secrets).strip(), length)
         parsed = ModelSuggestion.model_validate(decoded, strict=True)
 
         data = parsed.model_dump()
-        for field in ("resposta", "resumo", "proxima_acao"):
-            data[field] = redact(data[field], secrets)
-        for field in ("nome", "necessidade"):
-            data["dados_lead"][field] = redact(data["dados_lead"][field], secrets)
         if req.modo == "atendimento" and not data["resposta"].strip():
             raise ValueError()
         return AnalyzeResponse.model_validate({**data, "materiais_consultados": sources})

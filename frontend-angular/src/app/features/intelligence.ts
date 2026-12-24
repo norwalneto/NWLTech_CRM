@@ -10,12 +10,14 @@ export class IntelligencePage{
   protected readonly error=signal('');protected readonly materialsError=signal('');protected readonly insightsError=signal('');protected readonly info=signal('');
   protected readonly busy=signal(false);protected readonly saving=signal(false);protected readonly uploading=signal(false);protected readonly testing=signal(false);
   protected readonly files=signal<File[]>([]);protected readonly confirmMaterial=signal<string|null>(null);protected readonly removeKey=signal(false);
-  protected readonly answer=signal<AIReply|null>(null);protected readonly insightAnswer=signal<Record<string,unknown>|null>(null);protected readonly testError=signal('');
+  protected readonly answer=signal<AIReply|null>(null);protected readonly insightAnswer=signal<Record<string,unknown>|null>(null);protected readonly testError=signal('');protected readonly analysisError=signal('');
   protected readonly form=this.fb.nonNullable.group({modelo:['',Validators.required],instrucoes:[''],conhecimento:[''],exemplos:[''],chave_api:[''],automatica:[false],core_automatico:[false]});
   protected readonly testForm=this.fb.nonNullable.group({mensagem:['',[Validators.required,Validators.maxLength(1600)]]});
   constructor(){void this.load();}
   private populate(data:AIConfig):void{
     this.config.set(data);this.form.reset({modelo:data.modelo??'',instrucoes:data.instrucoes??'',conhecimento:data.conhecimento??'',exemplos:data.exemplos??'',chave_api:'',automatica:data.automatica===true,core_automatico:data.core_automatico===true});
+    if(data.automatica_disponivel===true&&data.webhook_assinado===true)this.form.controls.automatica.enable();else this.form.controls.automatica.disable();
+    if(data.core_disponivel===true)this.form.controls.core_automatico.enable();else this.form.controls.core_automatico.disable();
   }
   protected async load():Promise<void>{
     this.busy.set(true);this.error.set('');this.insightsError.set('');
@@ -25,7 +27,7 @@ export class IntelligencePage{
   }
   protected async save(remover=false):Promise<void>{
     if(this.form.invalid||!this.config())return;this.saving.set(true);this.error.set('');this.info.set('');
-    try{const value=this.form.getRawValue();let key=value.chave_api.trim();const body={modelo:value.modelo.trim(),instrucoes:value.instrucoes,conhecimento:value.conhecimento,exemplos:value.exemplos,automatica:!remover&&value.automatica,core_automatico:!remover&&value.core_automatico&&this.config()?.core_disponivel===true,remover_chave:remover,...(key&&!remover?{chave_api:key}:{})};
+    try{const value=this.form.getRawValue();let key=value.chave_api.trim();const body={modelo:value.modelo.trim(),instrucoes:value.instrucoes,conhecimento:value.conhecimento,exemplos:value.exemplos,automatica:!remover&&value.automatica&&this.config()?.automatica_disponivel===true&&this.config()?.webhook_assinado===true,core_automatico:!remover&&value.core_automatico&&this.config()?.core_disponivel===true,remover_chave:remover,...(key&&!remover?{chave_api:key}:{})};
       this.populate(await this.api.put<AIConfig>('/api/ia/config',body));key='';this.removeKey.set(false);this.info.set(remover?'Chave removida.':'Configuração salva.');
     }catch(e){this.error.set(readableError(e));}finally{this.form.controls.chave_api.reset();this.saving.set(false);}
   }
@@ -51,8 +53,8 @@ export class IntelligencePage{
     try{await this.api.delete('/api/ia/materiais/'+encodeURIComponent(id));this.confirmMaterial.set(null);await this.loadMaterials();}catch(e){this.materialsError.set(readableError(e));}finally{this.uploading.set(false);}}
   protected async test():Promise<void>{if(this.testForm.invalid)return;this.testing.set(true);this.answer.set(null);this.testError.set('');
     try{this.answer.set(await this.api.post<AIReply>('/api/ia/testar',this.testForm.getRawValue()));}catch(e){this.testError.set(readableError(e));}finally{this.testing.set(false);}}
-  protected async getAnalysis():Promise<void>{this.testing.set(true);this.insightAnswer.set(null);this.testError.set('');
-    try{this.insightAnswer.set(await this.api.post<Record<string,unknown>>('/api/ia/insights',{}));}catch(e){this.testError.set(readableError(e));}finally{this.testing.set(false);}}
+  protected async getAnalysis():Promise<void>{this.testing.set(true);this.insightAnswer.set(null);this.analysisError.set('');
+    try{this.insightAnswer.set(await this.api.post<Record<string,unknown>>('/api/ia/insights',{}));}catch(e){this.analysisError.set(readableError(e));}finally{this.testing.set(false);}}
 }
 
 

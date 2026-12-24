@@ -10,10 +10,10 @@ export const routes:Routes=[
   {path:'entrar',loadComponent:()=>import('./features/login').then(m=>m.LoginPage),title:'Entrar | NWL Tech CRM'},
   {path:'',canActivate:[authenticated],loadComponent:()=>import('./layout/shell').then(m=>m.Shell),children:[
     {path:'painel',loadComponent:()=>import('./features/overview').then(m=>m.OverviewPage),title:'Visão geral | NWL Tech CRM'},
-    {path:'pipeline',loadComponent:()=>import('./features/leads').then(m=>m.LeadsPage),data:{mode:'pipeline'},title:'Negócios | NWL Tech CRM'},
+    {path:'pipeline',loadComponent:()=>import('./features/leads').then(m=>m.LeadsPage),data:{mode:'pipeline'},title:'Kanban | NWL Tech CRM'},
     {path:'clientes',loadComponent:()=>import('./features/leads').then(m=>m.LeadsPage),data:{mode:'clients'},title:'Clientes | NWL Tech CRM'},
     {path:'modelos',loadComponent:()=>import('./features/templates').then(m=>m.TemplatesPage),title:'Modelos WhatsApp | NWL Tech CRM'},
-    {path:'atendimento',loadComponent:()=>import('./features/inbox').then(m=>m.InboxPage),title:'Atendimento | NWL Tech CRM'},
+    {path:'atendimento',loadComponent:()=>import('./features/inbox').then(m=>m.InboxPage),title:'WhatsApp | NWL Tech CRM'},
     {path:'tarefas',loadComponent:()=>import('./features/tasks').then(m=>m.TasksPage),title:'Minha agenda | NWL Tech CRM'},
     {path:'whatsapp/conectar',pathMatch:'full',redirectTo:'conectar-whatsapp'},
     {path:'conectar-whatsapp',loadComponent:()=>import('./features/embedded').then(m=>m.EmbeddedPage),title:'Conexão WhatsApp | NWL Tech CRM'},

@@ -17,7 +17,7 @@ public class CompanyProfileService{
     public Map<String,Object> view(String id){
         CompanyProfile c=find(id);var out=new LinkedHashMap<String,Object>();
         out.put("id",id);out.put("nome",c.name());out.put("descricao",c.description());out.put("website",c.website());out.put("email_publico",c.publicEmail());out.put("telefone_publico",c.publicPhone());
-        out.put("cidade",c.city());out.put("documento",c.registrationDocument());out.put("tem_logo",repository.findLogo(id).isPresent());return out;
+        out.put("cidade",c.city());out.put("documento",c.registrationDocument());out.put("tem_logo",repository.hasLogo(id));return out;
     }
     @Transactional public Map<String,Object> update(String id,Map<String,String> body){repository.update(find(id).revise(body));return view(id);}
     public CompanyRepository.Logo logo(String id){return repository.findLogo(id).orElseThrow(CrmException::notFound);}
@@ -28,6 +28,8 @@ public class CompanyProfileService{
             var readers=ImageIO.getImageReaders(input);if(!readers.hasNext())throw CrmException.invalid("Imagem inválida.");
             var reader=readers.next();try{reader.setInput(input);String format=reader.getFormatName().toLowerCase(Locale.ROOT);
                 if((mime.equals("image/png")&&!format.equals("png"))||(mime.equals("image/jpeg")&&!format.equals("jpeg"))||reader.getWidth(0)>2048||reader.getHeight(0)>2048)throw CrmException.invalid("Formato ou dimensões inválidas.");
+                // Validate the pixel payload as well as the header before persisting.
+                if(reader.read(0)==null)throw CrmException.invalid("Imagem inválida.");
             }finally{reader.dispose();}
         }catch(java.io.IOException e){throw CrmException.invalid("Imagem inválida.");}
         repository.saveLogo(id,new CompanyRepository.Logo(mime,bytes));

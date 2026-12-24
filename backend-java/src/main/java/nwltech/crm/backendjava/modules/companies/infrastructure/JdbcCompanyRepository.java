@@ -14,6 +14,7 @@ public class JdbcCompanyRepository implements CompanyRepository{
             r.getString("website"),r.getString("public_email"),r.getString("public_phone"),r.getString("city"),r.getString("registration_document")),id).stream().findFirst();
     }
     @Override public void update(CompanyProfile c){db.update("UPDATE crm_v2_companies SET name=?,description=?,website=?,public_email=?,public_phone=?,city=?,registration_document=? WHERE id=?",c.name(),c.description(),c.website(),c.publicEmail(),c.publicPhone(),c.city(),c.registrationDocument(),c.id());}
+    @Override public boolean hasLogo(String id){return db.queryForObject("SELECT COUNT(*) FROM crm_v2_company_logos WHERE company_id=?",Integer.class,id)>0;}
     @Override public Optional<Logo> findLogo(String id){return db.query("SELECT mime,data FROM crm_v2_company_logos WHERE company_id=?",(r,n)->new Logo(r.getString(1),r.getBytes(2)),id).stream().findFirst();}
     @Override public void saveLogo(String id,Logo logo){
         db.queryForObject("SELECT id FROM crm_v2_companies WHERE id=? FOR UPDATE",String.class,id);

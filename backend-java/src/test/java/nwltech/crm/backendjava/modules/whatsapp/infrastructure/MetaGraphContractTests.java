@@ -76,6 +76,40 @@ class MetaGraphContractTests {
         assertFalse(events.contains(privateMarker),events);
         server.verify();
     }
+    @Test void tokenInspectionParsesValidMetaJsonRegardlessOfMediaType(CapturedOutput output){
+        server.expect(request->assertEquals("/v27.0/debug_token",request.getURI().getPath()))
+            .andExpect(header(HttpHeaders.AUTHORIZATION,"Bearer 123456|fixture-app"))
+            .andRespond(withSuccess("{\"data\":{\"is_valid\":true,\"app_id\":\"123456\"}}",
+                MediaType.parseMediaType("text/javascript;charset=UTF-8")));
+        var data=(Map<?,?>)graph.get("debug_token","123456|fixture-app",Map.of("input_token","fixture-token")).get("data");
+        assertEquals(true,data.get("is_valid"));
+        assertTrue(output.getAll().contains("operacao=TOKEN_INSPECTION http=200 conteudo=JAVASCRIPT"));
+        server.verify();
+    }
+    @Test void tokenInspectionDiagnosticDistinguishesInvalidJsonFromTransport(CapturedOutput output){
+        String marker="fixture-private-response";
+        server.expect(request->assertEquals("/v27.0/debug_token",request.getURI().getPath()))
+            .andRespond(withSuccess("<html>"+marker+"</html>",MediaType.TEXT_HTML));
+        CrmException ex=assertThrows(CrmException.class,()->graph.get("debug_token","fixture-private-app",Map.of("input_token",marker)));
+        assertEquals(HttpStatus.BAD_GATEWAY,ex.status());
+        String events=output.getAll();
+        assertTrue(events.contains("operacao=TOKEN_INSPECTION http=200 conteudo=HTML motivo=JSON_INVALIDO"),events);
+        assertFalse(events.contains(marker),events);
+        assertFalse(events.contains("fixture-private-app"),events);
+        server.verify();
+    }
+    @Test void tokenInspectionTransportTimeoutHasSafeExceptionCategory(CapturedOutput output){
+        String marker="fixture-private-exception";
+        server.expect(request->assertEquals("/v27.0/debug_token",request.getURI().getPath()))
+            .andRespond(withException(new java.net.SocketTimeoutException(marker)));
+        CrmException ex=assertThrows(CrmException.class,()->graph.get("debug_token","fixture-private-app",Map.of("input_token",marker)));
+        assertEquals(HttpStatus.BAD_GATEWAY,ex.status());
+        String events=output.getAll();
+        assertTrue(events.contains("operacao=TOKEN_INSPECTION excecao=RESOURCE_ACCESS causa=TIMEOUT"),events);
+        assertFalse(events.contains(marker),events);
+        assertFalse(events.contains("fixture-private-app"),events);
+        server.verify();
+    }
     @Test void subscriptionRejectionDoesNotRevealPathOrUntrustedType(CapturedOutput output){
         String untrusted="fixture-unsafe-type";
         server.expect(requestTo("https://graph.facebook.com/v27.0/998877/subscribed_apps"))

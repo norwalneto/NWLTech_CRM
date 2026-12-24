@@ -1,6 +1,15 @@
 package nwltech.crm.backendjava.modules.whatsapp.infrastructure;
 
 import java.net.URI;
+import java.io.IOException;
+import java.io.EOFException;
+import java.net.ConnectException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.net.http.HttpTimeoutException;
+import java.nio.channels.UnresolvedAddressException;
+import javax.net.ssl.SSLException;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -10,9 +19,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.*;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -25,6 +34,7 @@ import nwltech.crm.backendjava.shared.web.CrmException;
 public class MetaGraph implements MetaGateway {
     private static final Logger log=LoggerFactory.getLogger(MetaGraph.class);
     private static final String HOST="https://graph.facebook.com";
+    private static final int MAX_JSON_BYTES=8*1024*1024;
     private static final Set<String> SAFE_ERROR_TYPES=Set.of(
         "OAuthException","GraphMethodException","GraphAPIException","FacebookApiException");
     private final RestClient http;
@@ -45,7 +55,8 @@ public class MetaGraph implements MetaGateway {
     }
     private static RestClient productionClient(){
         var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(7)).followRedirects(HttpClient.Redirect.NEVER).build());
+            .connectTimeout(Duration.ofSeconds(7)).version(HttpClient.Version.HTTP_1_1)
+            .followRedirects(HttpClient.Redirect.NEVER).build());
         factory.setReadTimeout(Duration.ofSeconds(18));
         return RestClient.builder().baseUrl(HOST).requestFactory(factory).build();
     }
@@ -124,10 +135,10 @@ public class MetaGraph implements MetaGateway {
             return safeError(decoded==null?null:decoded.get("error"));
         }catch(Exception ignored){return safeError(null);}
     }
-    private CrmException rejected(Operation operation,int status,MetaError error){
+    private CrmException rejected(Operation operation,int status,MetaError error,String content){
         // No exception, URL, header, identifier, raw body, provider message or token is logged.
-        log.warn("Meta Graph recusou: operacao={} http={} codigo={} subcodigo={} tipo={}",
-            operation.name(),status,error.code(),error.subcode(),error.type());
+        log.warn("Meta Graph recusou: operacao={} http={} codigo={} subcodigo={} tipo={} conteudo={}",
+            operation.name(),status,error.code(),error.subcode(),error.type(),content);
         Integer code=error.code();
         String stage="Falha na "+operation.label+". ";
         if(Objects.equals(code,190))
@@ -145,27 +156,100 @@ public class MetaGraph implements MetaGateway {
         return new CrmException(HttpStatus.BAD_GATEWAY,stage+"A Meta não confirmou a operação. Tente novamente em uma nova conexão.");
     }
 
+    // Only fixed categories ever enter logs. Header parameters and provider text are untrusted.
+    private static String safeContent(HttpHeaders headers){
+        if(headers==null)return "AUSENTE";
+        String raw=headers.getFirst(HttpHeaders.CONTENT_TYPE);
+        if(raw==null||raw.isBlank())return "AUSENTE";
+        String type=raw.split(";",2)[0].strip().toLowerCase(Locale.ROOT);
+        if(type.equals("application/json")||(type.startsWith("application/")&&type.endsWith("+json")))return "JSON";
+        return switch(type){
+            case "text/plain" -> "TEXTO";
+            case "text/javascript","application/javascript" -> "JAVASCRIPT";
+            case "text/html","application/xhtml+xml" -> "HTML";
+            case "application/octet-stream" -> "BINARIO";
+            default -> "OUTRO";
+        };
+    }
+
+    private static String safeCause(Throwable error){
+        String broad="OUTRO";
+        for(int depth=0;error!=null&&depth<10;depth++,error=error.getCause()){
+            if(error instanceof HttpTimeoutException||error instanceof SocketTimeoutException)return "TIMEOUT";
+            if(error instanceof SSLException)return "TLS";
+            if(error instanceof UnknownHostException||error instanceof UnresolvedAddressException)return "DNS";
+            if(error instanceof ConnectException)return "CONNECTION";
+            if(error instanceof EOFException)return "EOF";
+            if(error instanceof InterruptedException)return "INTERRUPTED";
+            if(error instanceof HttpMessageConversionException)broad="CONVERSAO";
+            else if(error instanceof SocketException&&!"CONVERSAO".equals(broad))broad="SOCKET";
+            else if(error instanceof IOException&&"OUTRO".equals(broad))broad="IO";
+        }
+        return broad;
+    }
+    private CrmException invalidResponse(Operation operation,int status,String content,String reason){
+        log.warn("Meta Graph resposta invalida: operacao={} http={} conteudo={} motivo={}",
+            operation.name(),status,content,reason);
+        return new CrmException(HttpStatus.BAD_GATEWAY,"Falha na "+operation.label+
+            ". A Meta retornou uma resposta inválida. Inicie uma nova conexão.");
+    }
+    private CrmException transportFailure(Operation operation,String category,Throwable cause){
+        // Never log getMessage(), request/response, exception stack, or header values.
+        log.warn("Meta Graph indisponivel: operacao={} excecao={} causa={}",
+            operation.name(),category,safeCause(cause));
+        return new CrmException(HttpStatus.BAD_GATEWAY,"Falha na "+operation.label+
+            ". A Meta não respondeu ou a comunicação foi interrompida. Inicie uma nova conexão.");
+    }
     private Map<String,Object> call(HttpMethod method,String path,String token,Map<String,?> query,Map<String,?> payload){
         requireEnabled();
         if(!path.matches("[A-Za-z0-9_/]+")||path.contains("//"))throw CrmException.invalid("Recurso inválido.");
         Operation operation=Operation.identify(method,path);
         try{
-            var request=http.method(method).uri(encodedUri(version,path,query));
+            // Match legacy requests transport: HTTP/1.1 and JSON parsing independently of Content-Type.
+            var request=http.method(method).uri(encodedUri(version,path,query))
+                .header(HttpHeaders.ACCEPT,MediaType.ALL_VALUE).header(HttpHeaders.ACCEPT_ENCODING,"identity");
             if(token!=null&&!token.isBlank())request.header(HttpHeaders.AUTHORIZATION,"Bearer "+token);
             if(payload!=null)request.contentType(MediaType.APPLICATION_JSON).body(payload);
-            var response=request.retrieve().toEntity(new ParameterizedTypeReference<Map<String,Object>>(){});
-            var result=response.getBody();
-            int status=response.getStatusCode().value();
-            if(!response.getStatusCode().is2xxSuccessful()||result==null||result.get("error")!=null)
-                throw rejected(operation,status,safeError(result==null?null:result.get("error")));
-            log.debug("Meta Graph confirmou: operacao={} http={}",operation.name(),status);
-            return result;
+            return request.exchange((sent,response)->{
+                final int status=response.getStatusCode().value();
+                final String content=safeContent(response.getHeaders());
+                // The response is never printed. Bound the body before decoding and require an object.
+                byte[] bytes;
+                try{bytes=response.getBody().readNBytes(MAX_JSON_BYTES+1);}
+                catch(IOException e){
+                    log.warn("Meta Graph resposta interrompida: operacao={} http={} conteudo={} causa={}",
+                        operation.name(),status,content,safeCause(e));
+                    throw new CrmException(HttpStatus.BAD_GATEWAY,"Falha na "+operation.label+
+                        ". A resposta da Meta foi interrompida. Inicie uma nova conexão.");
+                }
+                if(bytes.length==0||bytes.length>MAX_JSON_BYTES){
+                    if(status<200||status>=300)throw rejected(operation,status,safeError(null),content);
+                    throw invalidResponse(operation,status,content,bytes.length==0?"VAZIO":"LIMITE");
+                }
+                Map<String,Object> result;
+                try{
+                    result=mapper.readerFor(Map.class).with(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                        .readValue(bytes);
+                }catch(Exception ignored){
+                    if(status<200||status>=300)throw rejected(operation,status,safeError(null),content);
+                    throw invalidResponse(operation,status,content,"JSON_INVALIDO");
+                }
+                if(status<200||status>=300||result!=null&&result.get("error")!=null)
+                    throw rejected(operation,status,safeError(result==null?null:result.get("error")),content);
+                if(result==null)throw invalidResponse(operation,status,content,"JSON_NULO");
+                if(operation==Operation.OAUTH_EXCHANGE||operation==Operation.TOKEN_INSPECTION)
+                    log.info("Meta Graph confirmou: operacao={} http={} conteudo={}",operation.name(),status,content);
+                else log.debug("Meta Graph confirmou: operacao={} http={} conteudo={}",operation.name(),status,content);
+                return result;
+            });
         }catch(RestClientResponseException e){
-            throw rejected(operation,e.getStatusCode().value(),responseError(e));
+            throw rejected(operation,e.getStatusCode().value(),responseError(e),safeContent(e.getResponseHeaders()));
+        }catch(UnknownContentTypeException e){
+            throw invalidResponse(operation,e.getStatusCode().value(),"OUTRO","CONVERTER_INDISPONIVEL");
+        }catch(ResourceAccessException e){
+            throw transportFailure(operation,"RESOURCE_ACCESS",e);
         }catch(RestClientException e){
-            // Do not log the exception: RestClient errors may contain secrets in their URI/body.
-            log.warn("Meta Graph indisponivel: operacao={} motivo=transporte_ou_resposta_invalida",operation.name());
-            throw new CrmException(HttpStatus.BAD_GATEWAY,"Falha na "+operation.label+". A Meta não respondeu ou retornou uma resposta inválida.");
+            throw transportFailure(operation,"REST_CLIENT",e);
         }
     }
 }

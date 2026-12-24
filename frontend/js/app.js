@@ -98,7 +98,10 @@ function mudarAba(abaId, elemento = document.getElementById(abaId === "chat" ? "
 
     if (["painel", "kanban", "clientes"].includes(abaId)) carregarLeads();
     if (abaId === "config") mostrarAjustes();
-    if (abaId === "ia") abrirAjustesIA();
+    if (abaId === "ia") {
+        abrirAjustesIA();
+        carregarMateriaisIA();
+    }
     if (abaId === "chat") {
         if (!iaConfig) abrirAjustesIA();
         if (atendimentoWhatsApp.modo === "modelos") carregarCatalogoModelos();
@@ -603,6 +606,8 @@ function vincularAcoesCRM() {
         "pausar-ia": () => alternarPausaIA(),
         "buscar-destino": () => abrirBuscaDestinoEnvio(),
         "remover-chave-ia": () => removerChaveIA(),
+        "confirmar-material-ia": alternarRemocaoMaterialIA,
+        "remover-material-ia": removerMaterialIA,
         "copiar-webhook": () => copiarWebhook(),
         "copiar-convite": () => copiarConvite(),
         "testar-meta": botao => testarConfiguracoesMeta(botao),
@@ -616,6 +621,7 @@ function vincularAcoesCRM() {
         "enviar-whatsapp": () => enviarMensagemWhatsApp(),
         "salvar-ia": () => salvarAjustesIA(),
         "testar-ia": () => testarAtendimentoIA(),
+        "enviar-materiais-ia": enviarMateriaisIA,
         "salvar-edicao-cliente": () => salvarEdicaoLead(),
         "salvar-meta": salvarConfiguracoesMeta,
         "convidar-empresa": convidarEmpresa,
@@ -631,6 +637,7 @@ function vincularAcoesCRM() {
         "modelo-chat": () => atualizarPreviewTemplateChat(),
         "filtrar-modelos": () => renderizarCatalogoModelos(),
         "tipo-envio": () => alternarTipoEnvio(),
+        "selecionar-materiais-ia": selecionarMateriaisIA,
         "nome-modelo": (_, input) => { input.value = input.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"); },
         "atalho-conversa": atalhoEnvioWhatsApp,
         "atalho-envio": tecladoBuscaEnvio,

@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 
@@ -236,6 +237,12 @@ class AtendimentoCRMTests(unittest.TestCase):
         self.assertTrue(salvo.json()["automatica"])
         self.assertNotIn(chave_ficticia, salvo.text)
         self.assertNotIn(chave_ficticia, json.dumps(self.store.ler_preferencia("openai_atendimento")))
+        arquivo = self.client.post("/api/ia/materiais", headers={
+            "X-CRM-File-Name": "servicos.md", "Content-Type": "application/octet-stream",
+        }, content=b"# Site\nO site inclui pagina de contato.")
+        self.assertEqual(arquivo.status_code, 201, arquivo.text)
+        arquivo_id = arquivo.json()["material"]["id"]
+        self.addCleanup(self.client.delete, f"/api/ia/materiais/{arquivo_id}")
 
         saida = {"output": [{"type": "message", "content": [{
             "type": "output_text", "text": json.dumps({"resposta": "Qual é a área da sua empresa?", "transferir": False})
@@ -247,6 +254,8 @@ class AtendimentoCRMTests(unittest.TestCase):
             if url == "https://api.openai.com/v1/responses":
                 self.assertFalse(kwargs["json"]["store"])
                 self.assertIn("A NWL Tech cria sites", kwargs["json"]["instructions"])
+                conteudo = json.loads(kwargs["json"]["input"][-1]["content"])
+                self.assertEqual(conteudo["materiais_referencia"][0]["arquivo"], "servicos.md")
                 return resposta_http(200, saida)
             self.assertEqual(kwargs["json"]["text"]["body"], "Qual é a área da sua empresa?")
             return resposta_http(200, {"messages": [{"id": "out-ia"}]})
@@ -259,6 +268,60 @@ class AtendimentoCRMTests(unittest.TestCase):
         conversa = self.client.get(f"/api/whatsapp/conversas/{numero}").json()["conversa"]
         self.assertEqual([m["direcao"] for m in conversa["mensagens"]], ["received", "sent"])
         self.client.put("/api/ia/config", json={"automatica": False, "remover_chave": True})
+
+    def test_materiais_ia_consultam_trechos_relevantes_e_permitem_remocao(self):
+        rota = "/api/ia/materiais"
+
+        def enviar(nome, dados):
+            return self.client.post(rota, headers={"X-CRM-File-Name": quote(nome, safe=""),
+                                                 "Content-Type": "application/octet-stream"}, content=dados)
+
+        with TestClient(self.app, base_url=ORIGEM, headers=MUTACAO) as visitante:
+            self.assertEqual(visitante.get(rota).status_code, 401)
+        self.assertEqual(enviar("../servicos.md", b"Site").status_code, 422)
+        self.assertEqual(enviar("catalogo.pdf", b"Conteudo").status_code, 422)
+        self.assertEqual(enviar("vazio.txt", b" \r\n").status_code, 422)
+        self.assertEqual(enviar("binario.md", b"\x00\x01\x00").status_code, 422)
+        self.assertEqual(enviar("grande.txt", b"A" * (128 * 1024 + 1)).status_code, 413)
+
+        site = enviar("Catálogo.md", "# Site institucional\nPreço a partir de R$ 1.200.\n\n# Contrato\nRevisão anual.".encode())
+        foto = enviar("Fotos.txt", "Preços dos ensaios de fotografia corporativa sob consulta.".encode("utf-16"))
+        self.assertEqual(site.status_code, 201, site.text)
+        self.assertEqual(foto.status_code, 201, foto.text)
+        self.assertEqual(enviar("catálogo.MD", b"Site").status_code, 409)
+        materiais = self.client.get(rota).json()["materiais"]
+        self.assertEqual({m["nome"] for m in materiais}, {"Catálogo.md", "Fotos.txt"})
+        self.assertTrue(all("texto" not in m for m in materiais))
+        self.assertEqual(self.client.put("/api/ia/config", json={"chave_api": "sk-chave-teste-materiais-123456789"}).status_code, 200)
+
+        conteudo = {"resposta": "O site começa em R$ 1.200.", "transferir": False}
+        saida = {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(conteudo)}]}]}
+        pergunta = "Qual é o valor do site institucional?"
+        simulador = "/api/ia/testar"
+        numero = "5581888880014"
+        self.assertEqual(self.receber_texto(numero, "teste-docs-entrada", pergunta).status_code, 200)
+        with patch("atendimento_ia.requests.post", return_value=resposta_http(200, saida)) as modelo:
+            for url, entrada in ((simulador, {"mensagem": pergunta}), (f"/api/ia/conversas/{numero}/sugerir", {})):
+                retorno = self.client.post(url, json=entrada)
+                self.assertEqual(retorno.status_code, 200, retorno.text)
+                self.assertEqual(retorno.json()["materiais_consultados"], ["Catálogo.md"])
+                requisicao = modelo.call_args.kwargs["json"]
+                self.assertNotIn("R$ 1.200", requisicao["instructions"])
+                contexto = json.loads(requisicao["input"][-1]["content"])
+                self.assertEqual(contexto["mensagem_cliente"], pergunta)
+                trechos, = contexto["materiais_referencia"]
+                self.assertIn("R$ 1.200", trechos["trecho"])
+                self.assertNotIn("Revisão anual", trechos["trecho"])
+                self.assertNotIn("fotografia", str(contexto))
+
+            self.assertEqual(self.client.delete(f"{rota}/{site.json()['material']['id']}").status_code, 200)
+            retorno = self.client.post(simulador, json={"mensagem": "Vocês fazem ensaios de fotografia?"})
+            self.assertEqual(retorno.json()["materiais_consultados"], ["Fotos.txt"])
+            self.assertEqual(self.client.delete(f"{rota}/{foto.json()['material']['id']}").status_code, 200)
+            retorno = self.client.post(simulador, json={"mensagem": pergunta})
+            self.assertEqual(retorno.json()["materiais_consultados"], [])
+            self.assertEqual(modelo.call_args.kwargs["json"]["input"][-1]["content"], pergunta)
+        self.client.put("/api/ia/config", json={"remover_chave": True})
 
 
 if __name__ == "__main__":

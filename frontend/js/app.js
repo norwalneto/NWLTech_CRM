@@ -596,6 +596,7 @@ function vincularAcoesCRM() {
         "buscar-destino": () => abrirBuscaDestinoEnvio(),
         "remover-chave-ia": () => removerChaveIA(),
         "copiar-webhook": () => copiarWebhook(),
+        "copiar-convite": () => copiarConvite(),
         "testar-meta": botao => testarConfiguracoesMeta(botao),
         "ativar-meta": botao => ativarRecebimentoMeta(botao),
         sair: botao => sairCRM(botao),
@@ -607,6 +608,7 @@ function vincularAcoesCRM() {
         "testar-ia": () => testarAtendimentoIA(),
         "salvar-edicao-cliente": () => salvarEdicaoLead(),
         "salvar-meta": salvarConfiguracoesMeta,
+        "convidar-empresa": convidarEmpresa,
         "criar-modelo": criarModeloMeta,
         "mudar-senha": mudarSenhaCRM,
     };
@@ -658,7 +660,9 @@ async function iniciarCRM() {
     document.querySelectorAll("[data-buscador]").forEach(el => { el.hidden = !contaCRM.pode_buscar; });
     document.getElementById("canal-compartilhado").hidden = !contaCRM.compartilhada;
     document.getElementById("conta-email").textContent = contaCRM.email;
-    document.getElementById("conta-papel").textContent = admin ? "Administração" : "Conta de revisão";
+    const papeis = { admin: "Administração", empresa: "Conta empresarial", revisor: "Conta de revisão" };
+    document.getElementById("conta-papel").textContent = papeis[contaCRM.papel] || "Sua conta";
+    document.getElementById("empresa-convites").hidden = !admin || paginaDemonstracao;
     document.getElementById("conta-alterar-senha").hidden = paginaDemonstracao && contaCRM.email === "admin";
     if (paginaDemonstracao) {
         document.getElementById("conta-senha-nova").minLength = 8;
@@ -671,7 +675,7 @@ async function iniciarCRM() {
         localStorage.removeItem("nwl_meta_config");
         localStorage.removeItem("nwl_backend_url");
     } catch {}
-    mudarAba("painel");
+    mudarAba(location.hash === "#ajustes" ? "config" : "painel");
     verificarConexao();
 }
 

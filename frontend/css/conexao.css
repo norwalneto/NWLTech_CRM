@@ -1,0 +1,15 @@
+.acesso.acesso-etapa { grid-template-columns: minmax(0, 1fr); max-width: 520px; }
+.acesso-etapa .marca { margin-bottom: 28px; }
+.acesso-etapa .acesso-cabecalho p { margin-bottom: 20px; }
+.acesso-etapa .acesso-continuar { width: 100%; }
+.acesso-etapa .acesso-voltar { display: inline-flex; min-height: 44px; align-items: center; }
+.acesso-etapa select {
+    min-height: 44px;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+    color: var(--texto);
+    background: #0c1422;
+    font: inherit;
+}

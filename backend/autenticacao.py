@@ -124,6 +124,8 @@ def usuario_ativo(usuario: Usuario | None) -> bool:
         return False
     if usuario.papel == "admin":
         return True
+    if usuario.papel == "empresa":
+        return not modo_revisao()
     return usuario.papel == "revisor" and modo_revisao() and (usuario.expira_em or 0) > int(time.time())
 
 
@@ -248,15 +250,15 @@ def exigir_sessao(request: Request) -> Usuario:
 
 
 def id_revisor(usuario: Annotated[Usuario, Depends(exigir_sessao)]) -> str | None:
-    return usuario.id if usuario.papel == "revisor" else None
+    return usuario.id if usuario.papel in {"empresa", "revisor"} else None
 
 
 RevisorId = Annotated[str | None, Depends(id_revisor)]
 
 
 async def selecionar_conta(usuario: Annotated[Usuario, Depends(exigir_sessao)]):
-    pessoal = usuario.papel == "revisor" and usuario.id != ID_REVISOR_DEMONSTRACAO
-    token = chat_store.conta_whatsapp.set(usuario.id if pessoal else None)
+    identificador = None if usuario.id == ID_REVISOR_DEMONSTRACAO else id_revisor(usuario)
+    token = chat_store.conta_whatsapp.set(identificador)
     try:
         yield
     finally:

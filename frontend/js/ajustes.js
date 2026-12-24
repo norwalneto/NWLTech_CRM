@@ -10,10 +10,17 @@ function mostrarAjustes() {
 async function carregarConfiguracoesMetaSalvas() {
     try {
         const dados = await apiCRM("/api/whatsapp/config");
+        mostrarFeedback("meta-config-feedback");
+        const incorporado = dados.incorporado === true;
+        document.getElementById("meta-config-empresa").hidden = !incorporado;
+        document.getElementById("meta-config-manual").hidden = incorporado;
+        if (incorporado) {
+            atualizarConexaoEmpresa(dados);
+            return;
+        }
         document.getElementById("config-webhook-url").value = new URL(urlCRM(dados.webhook), location.origin).href;
         document.querySelector('[data-action="copiar-webhook"]').disabled = false;
         document.getElementById("credenciais-meta").hidden = contaCRM.compartilhada;
-        mostrarFeedback("meta-config-feedback");
         for (const nome of ajustesCampos) {
             const campo = ajustesCampo(nome);
             campo.value = dados[nome] || "";
@@ -33,6 +40,53 @@ async function carregarConfiguracoesMetaSalvas() {
         ativar.disabled = !basicos || !webhook || contaCRM.compartilhada;
     } catch (erro) {
         mostrarFeedback("meta-config-feedback", erro.message, "erro");
+    }
+}
+
+function atualizarConexaoEmpresa(dados) {
+    const estado = document.getElementById("meta-config-estado");
+    estado.textContent = dados.conectado ? "Coexistência conectada" : dados.vinculado ? "Reconexão necessária" : "Aguardando conexão";
+    estado.dataset.pronto = String(dados.conectado);
+    const numero = document.getElementById("meta-numero-empresa");
+    const rotulo = [dados.nome_verificado, dados.telefone].filter(Boolean).join(" · ");
+    numero.textContent = rotulo || "Conecte o número que você já usa no WhatsApp Business.";
+    const conectar = document.getElementById("meta-conectar");
+    conectar.hidden = !dados.disponivel;
+    conectar.textContent = dados.vinculado ? "Reconectar WhatsApp" : "Conectar WhatsApp";
+    document.getElementById("meta-disponibilidade").hidden = dados.disponivel;
+    document.getElementById("meta-conectar-indisponivel").hidden = dados.disponivel;
+}
+
+async function convidarEmpresa(form) {
+    const botao = form.querySelector("button[type=submit]");
+    if (botao.disabled) return;
+    botao.disabled = true;
+    document.getElementById("empresa-convite-link").value = "";
+    document.getElementById("empresa-convite-gerado").hidden = true;
+    mostrarFeedback("empresa-convite-feedback");
+    try {
+        const email = document.getElementById("empresa-email").value.trim();
+        const dados = await apiCRM("/api/empresas/convites", jsonCRM("POST", { email }));
+        document.getElementById("empresa-convite-link").value = new URL(dados.caminho, location.origin).href;
+        document.getElementById("empresa-convite-gerado").hidden = false;
+        mostrarFeedback("empresa-convite-feedback", "Compartilhe o link com a pessoa convidada.", "sucesso");
+    } catch (erro) {
+        mostrarFeedback("empresa-convite-feedback", erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+async function copiarConvite() {
+    const campo = document.getElementById("empresa-convite-link");
+    if (!campo.value) return;
+    try {
+        await navigator.clipboard.writeText(campo.value);
+        mostrarFeedback("empresa-convite-feedback", "Convite copiado.", "sucesso");
+    } catch {
+        campo.focus();
+        campo.select();
+        mostrarFeedback("empresa-convite-feedback", "Copie o link selecionado.");
     }
 }
 

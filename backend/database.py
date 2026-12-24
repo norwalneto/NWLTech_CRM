@@ -228,8 +228,8 @@ def init_storage():
             engine = create_engine(DATABASE_URL, pool_pre_ping=True)
             SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
             Base.metadata.create_all(bind=engine)
-            if revisao_dedicada():
-                BaseRevisao.metadata.create_all(bind=engine)
+            # A mesma tabela de leads por conta vive nos bancos de produção e revisão.
+            BaseRevisao.metadata.create_all(bind=engine)
 
             BANCO_CONECTADO = True
             ERRO_CONEXAO_BANCO = ""
@@ -273,14 +273,10 @@ def _sessoes_leads(revisor_id: str | None):
         if revisor_id is None:
             raise SQLAlchemyError("A consulta da demonstração exige uma conta de revisão.")
         return demonstracao
-    if revisor_id is None:
-        init_storage()
-        return SessionLocal
-    if revisao_dedicada():
-        init_storage()
-        if SessionLocal is not None:
-            return SessionLocal
-    raise SQLAlchemyError("Banco de leads da revisão indisponível.")
+    init_storage()
+    if revisor_id is not None and SessionLocal is None:
+        raise SQLAlchemyError("Banco de leads da conta indisponível.")
+    return SessionLocal
 
 
 def _consulta_leads(db, revisor_id: str | None):

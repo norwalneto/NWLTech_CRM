@@ -82,6 +82,54 @@ class AtendimentoCRMTests(unittest.TestCase):
             self.assertEqual([m["texto"] for m in conversa["mensagens"]], ["Mensagem existente"])
             self.assertEqual(conversa["nao_lidas"], 1)
 
+    def test_arquiva_historico_e_reabre_com_mensagem_nova_ou_por_acao_manual(self):
+        numero = "5581888880012"
+        conversa_url = f"/api/whatsapp/conversas/{numero}"
+        arquivo_url = f"{conversa_url}/arquivamento"
+        lista_url = "/api/whatsapp/conversas"
+        self.assertEqual(self.receber_texto(numero, "teste-arquivo-original", "Primeiro contato").status_code, 200)
+
+        visitante = TestClient(self.app, base_url=ORIGEM, headers=MUTACAO)
+        self.assertEqual(visitante.put(arquivo_url, json={"arquivada": True}).status_code, 401)
+        self.assertEqual(self.client.put(arquivo_url, headers={"Origin": "https://outro.example.com"},
+                                         json={"arquivada": True}).status_code, 403)
+        arquivada = self.client.put(arquivo_url, json={"arquivada": True, "motivo": " Número de teste "})
+        self.assertEqual(arquivada.status_code, 200, arquivada.text)
+        guardada = arquivada.json()["conversa"]
+        self.assertTrue(guardada["arquivada"])
+        self.assertEqual(guardada["motivo_arquivamento"], "Número de teste")
+        self.assertEqual([m["texto"] for m in guardada["mensagens"]], ["Primeiro contato"])
+        repetida = self.client.put(arquivo_url, json={"arquivada": True}).json()["conversa"]
+        self.assertEqual(repetida["motivo_arquivamento"], guardada["motivo_arquivamento"])
+        self.assertNotIn(numero, [c["id"] for c in self.client.get(lista_url).json()["conversas"]])
+        resumo, = self.client.get(lista_url, params={"estado": "arquivadas", "resumo": True}).json()["conversas"]
+        self.assertEqual(resumo["id"], numero)
+        self.assertNotIn("mensagens", resumo)
+
+        msg = {"from": numero, "id": "teste-arquivo-atrasado", "type": "text", "text": {"body": "Mensagem atrasada"},
+               "timestamp": str(guardada["arquivada_em"] - 120)}
+        self.assertEqual(self.webhook({"messages": [msg]}).status_code, 200)
+        self.assertEqual(self.receber_texto(numero, "teste-arquivo-original").status_code, 200)
+        self.assertEqual(self.webhook({"statuses": [{"id": "teste-arquivo-entrega", "status": "read"}]}).status_code, 200)
+        self.assertTrue(self.client.get(conversa_url).json()["conversa"]["arquivada"])
+
+        self.assertEqual(self.receber_texto(numero, "teste-arquivo-novo", "Retomando conversa").status_code, 200)
+        reaberta = self.client.get(conversa_url).json()["conversa"]
+        self.assertFalse(reaberta["arquivada"])
+        self.assertEqual(reaberta["id"], numero)
+        self.assertEqual([m["texto"] for m in reaberta["mensagens"]],
+                         ["Mensagem atrasada", "Primeiro contato", "Retomando conversa"])
+        self.assertEqual(self.client.get(lista_url, params={"estado": "arquivadas"}).json()["total"], 0)
+
+        self.assertTrue(self.client.put(arquivo_url, json={"arquivada": True}).json()["conversa"]["arquivada"])
+        manual = self.client.put(arquivo_url, json={"arquivada": False}).json()["conversa"]
+        self.assertFalse(manual["arquivada"])
+        self.assertEqual(manual["mensagens"], reaberta["mensagens"])
+        with self.store.sessoes()() as db:
+            ciclos = db.query(self.store.ArquivoConversa).filter_by(conversa_id=numero).all()
+            self.assertEqual(len(ciclos), 2)
+            self.assertTrue(all(ciclo.vigente is None and ciclo.reaberta_em for ciclo in ciclos))
+
     def test_envio_recusado_e_status_fora_de_ordem(self):
         telefone = "81 88888-0003"
         numero = "5581888880003"

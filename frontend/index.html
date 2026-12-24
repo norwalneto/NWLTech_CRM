@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NWL Tech CRM</title>
     <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/atendimento.css?v=20261223-11">
+    <link rel="stylesheet" href="/css/atendimento.css?v=20261224-3">
     <link rel="stylesheet" href="/css/vidro.css">
     <link rel="stylesheet" href="/css/painel.css?v=20261223-5">
     <link rel="stylesheet" href="/css/ajustes.css?v=20261224-2">
@@ -283,8 +283,11 @@
                             <button type="button" data-filtro="NAO_LIDAS" aria-pressed="false" data-action="filtrar-wa">Não lidas</button>
                             <button type="button" data-filtro="AGUARDANDO" aria-pressed="false" data-action="filtrar-wa">A responder</button>
                             <button type="button" data-filtro="JANELA_24H" aria-pressed="false" data-action="filtrar-wa">Janela aberta</button>
+                            <button type="button" id="wa-filtro-arquivadas" data-filtro="ARQUIVADAS" aria-pressed="false"
+                                data-action="filtrar-wa">Arquivadas</button>
                         </div>
                         <p id="wa-sync-status" class="inbox-status" role="status" hidden></p>
+                        <p id="wa-arquivo-feedback" class="inbox-status" role="status" hidden></p>
                     </div>
                     <div class="inbox-list">
                         <div id="wa-lista-conversas"></div>
@@ -317,7 +320,13 @@
                         <button type="button" class="inbox-subtle inbox-history-action" data-action="buscar-historico" aria-label="Buscar no histórico">
                             Buscar
                         </button>
+                        <button type="button" id="wa-arquivar-conversa" class="inbox-subtle inbox-history-action"
+                            data-action="alternar-arquivo" hidden>Arquivar</button>
                     </header>
+                    <div id="wa-arquivo-info" class="inbox-archive-info" hidden>
+                        <strong>Conversa arquivada</strong>
+                        <p id="wa-arquivo-motivo" hidden></p>
+                    </div>
                     <label id="wa-history-search" class="inbox-search inbox-history-search" hidden>
                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                         <input type="search" id="wa-busca-mensagens" aria-label="Buscar nesta conversa"
@@ -359,6 +368,21 @@
                     </footer>
                 </section>
             </div>
+
+            <dialog id="wa-arquivo-dialogo" class="inbox-archive-dialog" aria-labelledby="wa-arquivo-titulo"
+                aria-describedby="wa-arquivo-descricao">
+                <form data-submit="arquivar-conversa">
+                    <h3 id="wa-arquivo-titulo">Arquivar conversa</h3>
+                    <p id="wa-arquivo-descricao">O histórico fica em Arquivadas. Quando chegar uma mensagem nova, a conversa volta para a lista principal.</p>
+                    <label for="wa-arquivo-observacao">Motivo (opcional)</label>
+                    <textarea id="wa-arquivo-observacao" maxlength="240" rows="2" placeholder="Número de teste"></textarea>
+                    <p id="wa-arquivo-dialogo-feedback" class="inbox-status" role="status" hidden></p>
+                    <div class="inbox-archive-actions">
+                        <button type="button" class="inbox-secondary" data-action="cancelar-arquivo" autofocus>Cancelar</button>
+                        <button type="submit" class="inbox-primary">Arquivar conversa</button>
+                    </div>
+                </form>
+            </dialog>
 
             <div id="wa-view-envios" class="inbox-envios" hidden>
                 <form class="form-card inbox-envios-card" data-submit="enviar-whatsapp">
@@ -772,8 +796,8 @@
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
     <script src="/js/conta.js?v=20261223-7" defer></script>
-    <script src="/js/app.js?v=20261224-2" defer></script>
-    <script src="/js/whatsapp.js?v=20261223-11" defer></script>
+    <script src="/js/app.js?v=20261224-3" defer></script>
+    <script src="/js/whatsapp.js?v=20261224-3" defer></script>
     <script src="/js/atendimento-ia.js?v=20261223-9" defer></script>
     <script src="/js/ajustes.js?v=20261224-2" defer></script>
 </body>

@@ -8,7 +8,9 @@ from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
-from sqlalchemy import UniqueConstraint, Boolean, ForeignKey, Integer, String, Text, create_engine, func, or_, select
+from sqlalchemy import (
+    Boolean, ForeignKey, Integer, String, Text, UniqueConstraint, and_, create_engine, func, or_, select, true, update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -43,6 +45,22 @@ class ConversaConta(DadosConversa, ChatBase):
     conta: Mapped[str] = mapped_column(String(36))
     telefone: Mapped[str | None] = mapped_column(String(24))
     bsuid: Mapped[str | None] = mapped_column(String(128))
+
+
+class ArquivoConversa(ChatBase):
+    __tablename__ = "crm_whatsapp_arquivamentos"
+    __table_args__ = (UniqueConstraint("canal", "conversa_id", "vigente"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    canal: Mapped[str] = mapped_column(String(36))
+    conversa_id: Mapped[str] = mapped_column(String(128))
+    # NULL permite manter os ciclos encerrados e limitar a um arquivamento vigente.
+    vigente: Mapped[bool | None] = mapped_column(Boolean)
+    arquivada_em: Mapped[int] = mapped_column(Integer)
+    arquivada_por: Mapped[str] = mapped_column(String(36))
+    motivo: Mapped[str] = mapped_column(String(240))
+    reaberta_em: Mapped[int | None] = mapped_column(Integer)
+    reaberta_por: Mapped[str | None] = mapped_column(String(36))
 
 
 class DadosMensagem:
@@ -223,6 +241,37 @@ def _contato(db: Session, telefone: str, bsuid: str, conversa_id: str | None):
     return registro
 
 
+def _arquivo_vigente(conversa_id):
+    return (ArquivoConversa.canal == (conta_whatsapp.get() or "manual"),
+            ArquivoConversa.conversa_id == conversa_id, ArquivoConversa.vigente == true())
+
+
+def definir_arquivamento(conversa_id: str, arquivada: bool, motivo: str, usuario_id: str) -> bool:
+    factory = sessoes()
+    modelo, _ = _modelos()
+    for tentativa in range(2):
+        try:
+            with factory.begin() as db:
+                conversa = db.scalar(select(modelo.id).filter_by(id=conversa_id, **_escopo()).with_for_update())
+                if conversa is None:
+                    return False
+                registro = db.scalar(select(ArquivoConversa).where(*_arquivo_vigente(conversa_id)))
+                agora = int(time.time())
+                if arquivada and registro is None:
+                    db.add(ArquivoConversa(
+                        canal=conta_whatsapp.get() or "manual", conversa_id=conversa_id, vigente=True,
+                        arquivada_em=agora, arquivada_por=usuario_id, motivo=motivo,
+                    ))
+                elif not arquivada and registro is not None:
+                    registro.vigente = None
+                    registro.reaberta_em = agora
+                    registro.reaberta_por = usuario_id
+            return True
+        except IntegrityError:
+            if tentativa:
+                raise
+
+
 def registrar_mensagem(*, telefone="", bsuid="", conversa_id=None, nome="", texto, direcao,
                        meta_id=None, instante=None, tipo="text"):
     factory = sessoes()
@@ -234,6 +283,10 @@ def registrar_mensagem(*, telefone="", bsuid="", conversa_id=None, nome="", text
                 if ja_registrada:
                     return ja_registrada.conversa_id, ja_registrada.id, False
                 conversa = _contato(db, telefone, bsuid, conversa_id)
+                reabrir = conversa is not None and direcao == "received" and tipo not in {"reaction", "system"}
+                if reabrir:
+                    # Serializa a chegada da mensagem com a ação de arquivar a mesma conversa.
+                    db.refresh(conversa, with_for_update=True)
                 if not conversa:
                     identificador = str(uuid4()) if conta_whatsapp.get() else telefone or bsuid
                     conversa = modelo(**_escopo(), id=identificador, nome=(nome or telefone or "Contato do WhatsApp")[:255])
@@ -252,6 +305,10 @@ def registrar_mensagem(*, telefone="", bsuid="", conversa_id=None, nome="", text
                 )
                 db.add(mensagem)
                 db.flush()
+                if reabrir:
+                    db.execute(update(ArquivoConversa).where(
+                        *_arquivo_vigente(conversa.id), ArquivoConversa.arquivada_em <= mensagem.instante,
+                    ).values(vigente=None, reaberta_em=int(time.time())))
                 return conversa.id, mensagem.id, True
         except IntegrityError:
             if tentativa:
@@ -295,7 +352,7 @@ def _mensagem_publica(mensagem: Mensagem, estado: str | None):
     }
 
 
-def _consultar_conversas(conversa_id: str | None, resumo: bool):
+def _consultar_conversas(conversa_id: str | None, resumo: bool, estado="todas"):
     conta = conta_whatsapp.get()
     contatos, historico_modelo = _modelos()
     entregas = EntregaConta if conta else Entrega
@@ -306,13 +363,18 @@ def _consultar_conversas(conversa_id: str | None, resumo: bool):
                     .correlate(contatos).scalar_subquery())
     novas = (select(func.count(historico_modelo.id)).where(*recebido, historico_modelo.id > contatos.lida_ate)
              .correlate(contatos).scalar_subquery())
-    query = (select(contatos, historico_modelo, novas, ult_recebida)
+    query = (select(contatos, historico_modelo, novas, ult_recebida, ArquivoConversa)
              .outerjoin(historico_modelo, historico_modelo.id == ult_id)
+             .outerjoin(ArquivoConversa, and_(*_arquivo_vigente(contatos.id)))
              .order_by(historico_modelo.instante.desc(), historico_modelo.id.desc()))
     if conta:
         query = query.where(contatos.conta == conta)
     if conversa_id is not None:
         query = query.where(contatos.id == conversa_id)
+    if estado == "ativas":
+        query = query.where(ArquivoConversa.id.is_(None))
+    elif estado == "arquivadas":
+        query = query.where(ArquivoConversa.id.is_not(None))
     with sessoes()() as db:
         registros = db.execute(query).all()
         mensagens = {}
@@ -327,7 +389,7 @@ def _consultar_conversas(conversa_id: str | None, resumo: bool):
                 mensagens.setdefault(mensagem.conversa_id, []).append(_mensagem_publica(mensagem, estado))
         agora = int(time.time())
         resultado = []
-        for conversa, ultima, nao_lidas, recebida in registros:
+        for conversa, ultima, nao_lidas, recebida, arquivo in registros:
             expira = recebida + 86400 if recebida else 0
             dado = {
                 "id": conversa.id, "nome": conversa.nome, "telefone": conversa.telefone or "",
@@ -338,6 +400,9 @@ def _consultar_conversas(conversa_id: str | None, resumo: bool):
                 "ultimo_id": ultima.id if ultima else None,
                 "instante": ultima.instante if ultima else 0,
                 "hora": (ultima.hora_legada or "") if ultima else "",
+                "arquivada": arquivo is not None,
+                "arquivada_em": arquivo.arquivada_em if arquivo else None,
+                "motivo_arquivamento": arquivo.motivo if arquivo else "",
             }
             if not resumo:
                 dado["mensagens"] = mensagens.get(conversa.id, [])
@@ -345,8 +410,8 @@ def _consultar_conversas(conversa_id: str | None, resumo: bool):
         return resultado
 
 
-def listar_conversas(resumo=False):
-    return _consultar_conversas(None, resumo)
+def listar_conversas(resumo=False, estado="ativas"):
+    return _consultar_conversas(None, resumo, estado)
 
 
 def obter_conversa(conversa_id: str):

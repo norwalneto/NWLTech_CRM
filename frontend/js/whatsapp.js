@@ -98,7 +98,7 @@ async function carregarConversasWhatsApp() {
     wa.atualizando = true;
     const revisao = wa.revisao;
     try {
-        const dados = await apiCRM("/api/whatsapp/conversas?resumo=true");
+        const dados = await apiCRM("/api/whatsapp/conversas?resumo=true&estado=todas");
         if (wa.revisao !== revisao) return;
         wa.conversas = dados.conversas || [];
         for (const [id, rascunho] of wa.rascunhos) {
@@ -131,19 +131,31 @@ async function atualizarConversaAtiva(revisao = atendimentoWhatsApp.revisao) {
     const { conversa } = await apiCRM(`/api/whatsapp/conversas/${encodeURIComponent(id)}`);
     if (wa.ativa?.id !== id || wa.revisao !== revisao) return;
     wa.ativa = conversa;
+    const resumo = wa.conversas.find(conv => conv.id === id);
+    if (resumo) Object.assign(resumo, conversa);
+    sincronizarFiltroDaConversa(conversa);
     renderizarConversaAtiva();
     marcarConversaLida(conversa);
 }
 
 function selecionarFiltroConversa(filtro) {
-    atendimentoWhatsApp.buscaNovaConversa = false;
-    atendimentoWhatsApp.filtro = filtro;
+    const wa = atendimentoWhatsApp;
+    wa.buscaNovaConversa = false;
+    wa.filtro = filtro;
     for (const btn of document.querySelectorAll(".inbox-filter-chips button")) {
         const ativo = btn.dataset.filtro === filtro;
         btn.classList.toggle("active", ativo);
         btn.setAttribute("aria-pressed", String(ativo));
     }
-    renderizarConversasWhatsApp();
+    mostrarFeedback("wa-arquivo-feedback");
+    if (wa.ativa && Boolean(wa.ativa.arquivada) !== (filtro === "ARQUIVADAS")) voltarParaListaConversas();
+    else renderizarConversasWhatsApp();
+}
+
+function sincronizarFiltroDaConversa(conversa) {
+    if (Boolean(conversa.arquivada) !== (atendimentoWhatsApp.filtro === "ARQUIVADAS")) {
+        selecionarFiltroConversa(conversa.arquivada ? "ARQUIVADAS" : "TODOS");
+    }
 }
 
 function renderizarConversasWhatsApp() {
@@ -152,6 +164,7 @@ function renderizarConversasWhatsApp() {
     const termo = document.getElementById("wa-filtro-busca").value;
     const mostraContatos = renderizarContatosNasConversas(termo);
     const contatos = [...wa.rascunhos.values(), ...wa.conversas].filter(conv => {
+        if (Boolean(conv.arquivada) !== (wa.filtro === "ARQUIVADAS")) return false;
         if (!bateBusca(termo, [conv.nome], [conv.telefone])) return false;
         if (wa.filtro === "NAO_LIDAS") return conv.nao_lidas > 0;
         if (wa.filtro === "AGUARDANDO") return conv.ultima_direcao === "received";
@@ -160,6 +173,8 @@ function renderizarConversasWhatsApp() {
     });
     lista.hidden = wa.buscaNovaConversa || (mostraContatos && !contatos.length);
     if (lista.hidden) return;
+    const vazio = !termo && wa.filtro === "ARQUIVADAS" ? "Nenhuma conversa arquivada."
+        : !termo && wa.filtro === "TODOS" ? "As mensagens recebidas aparecem aqui." : "Nenhuma conversa encontrada.";
     lista.innerHTML = contatos.map(conv => {
         const ativa = conv.id === wa.ativa?.id;
         return `<button type="button" class="inbox-row${ativa ? " selected" : ""}" data-conversa="${escaparHtml(conv.id)}" aria-current="${ativa}">
@@ -173,7 +188,7 @@ function renderizarConversasWhatsApp() {
                 ${conv.nao_lidas > 0 ? `<span class="inbox-unread" aria-label="${Number(conv.nao_lidas)} não lidas">${Number(conv.nao_lidas)}</span>` : ""}
             </span>
         </button>`;
-    }).join("") || `<p class="inbox-empty">${termo || wa.filtro !== "TODOS" ? "Nenhuma conversa encontrada." : "As mensagens recebidas aparecem aqui."}</p>`;
+    }).join("") || `<p class="inbox-empty">${vazio}</p>`;
 }
 
 async function marcarConversaLida(conversa) {
@@ -200,6 +215,7 @@ function abrirConversaWhatsApp(id) {
     if (!resumo) return;
     wa.revisao++;
     wa.ativa = { mensagens: [], ...resumo };
+    sincronizarFiltroDaConversa(wa.ativa);
     document.getElementById("wa-view-conversas").classList.add("com-conversa");
     document.getElementById("wa-thread-empty").hidden = true;
     document.getElementById("wa-thread-view").hidden = false;
@@ -233,8 +249,69 @@ function renderizarConversaAtiva(rolar = false) {
     const indicador = document.getElementById("wa-janela-badge");
     indicador.textContent = conv.janela_24h ? "Janela aberta" : "Use um modelo";
     indicador.dataset.aberta = String(Boolean(conv.janela_24h));
+    const botaoArquivo = document.getElementById("wa-arquivar-conversa");
+    botaoArquivo.hidden = atendimentoWhatsApp.rascunhos.has(conv.id);
+    botaoArquivo.textContent = conv.arquivada ? "Reabrir" : "Arquivar";
+    document.getElementById("wa-arquivo-info").hidden = !conv.arquivada;
+    mostrarFeedback("wa-arquivo-motivo", conv.motivo_arquivamento);
     atualizarControlesIAConversa();
     renderizarMensagensConversaAtiva(rolar);
+}
+
+function alternarArquivoWhatsApp(botao) {
+    const wa = atendimentoWhatsApp;
+    const conversa = wa.ativa;
+    if (!conversa || wa.rascunhos.has(conversa.id)) return;
+    if (conversa.arquivada) {
+        salvarArquivamentoWhatsApp(conversa.id, false, "", botao);
+        return;
+    }
+    const dialogo = document.getElementById("wa-arquivo-dialogo");
+    const form = dialogo.querySelector("form");
+    form.reset();
+    form.dataset.conversa = conversa.id;
+    mostrarFeedback("wa-arquivo-dialogo-feedback");
+    dialogo.showModal();
+}
+
+function arquivarConversaWhatsApp(form) {
+    const motivo = document.getElementById("wa-arquivo-observacao").value.trim();
+    salvarArquivamentoWhatsApp(form.dataset.conversa, true, motivo, form.querySelector('[type="submit"]'));
+}
+
+async function salvarArquivamentoWhatsApp(id, arquivada, motivo, botao) {
+    if (!id || botao.disabled) return;
+    const wa = atendimentoWhatsApp;
+    const dialogo = document.getElementById("wa-arquivo-dialogo");
+    const feedback = arquivada ? "wa-arquivo-dialogo-feedback" : "wa-chat-feedback";
+    botao.disabled = true;
+    mostrarFeedback(feedback);
+    mostrarFeedback("wa-arquivo-feedback");
+    try {
+        const { conversa } = await apiCRM(`/api/whatsapp/conversas/${encodeURIComponent(id)}/arquivamento`,
+            jsonCRM("PUT", { arquivada, motivo }));
+        wa.revisao++;
+        wa.conversas = wa.conversas.map(item => item.id === id ? conversa : item);
+        if (arquivada && dialogo.querySelector("form").dataset.conversa === id) dialogo.close();
+        if (wa.ativa?.id === id) {
+            if (arquivada && conversa.arquivada) {
+                voltarParaListaConversas();
+                document.getElementById("wa-filtro-arquivadas").focus();
+            } else {
+                wa.ativa = conversa;
+                sincronizarFiltroDaConversa(conversa);
+                renderizarConversaAtiva();
+                document.getElementById("wa-mensagens-box").focus();
+            }
+        }
+        renderizarConversasWhatsApp();
+        const mensagem = conversa.arquivada ? "Conversa arquivada." : "Conversa na lista principal.";
+        mostrarFeedback(wa.ativa?.id === id ? "wa-chat-feedback" : "wa-arquivo-feedback", mensagem, "sucesso");
+    } catch (erro) {
+        mostrarFeedback(feedback, erro.message, "erro");
+    } finally {
+        botao.disabled = false;
+    }
 }
 
 function renderizarMensagensConversaAtiva(rolar = false) {

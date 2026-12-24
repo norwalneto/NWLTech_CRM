@@ -138,6 +138,10 @@ class CadastroIncorporadoEmpresasTests(unittest.TestCase):
         self.assertTrue(configuracao["coexistencia"]["disponivel"])
         self.assertEqual(configuracao["canal_ativo"], "manual")
         self.assertEqual(configuracao["phone_number_id"], PHONE_LEGADA)
+        materiais = "/api/ia/materiais"
+        material = self.admin.post(materiais, headers={"X-CRM-File-Name": "empresa.md", "Content-Type": "application/octet-stream"},
+                                   content=b"# Atendimento da empresa\nSegunda a sexta.")
+        self.assertEqual(material.status_code, 201, material.text)
         sem_conexao = self.admin.post("/api/whatsapp/config/canal", json={"canal": "incorporado"})
         self.assertEqual(sem_conexao.status_code, 409, sem_conexao.text)
         corpo = json.dumps({"entry": [self._payload(WABA_LEGADA, PHONE_LEGADA, "Atendimento manual", "wamid.manual")]}).encode()
@@ -155,6 +159,7 @@ class CadastroIncorporadoEmpresasTests(unittest.TestCase):
         self.assertEqual(configuracao["canal_ativo"], "incorporado")
         self.assertTrue(configuracao["coexistencia"]["conectado"])
         self.assertEqual(configuracao["phone_number_id"], PHONE_LEGADA)
+        self.assertEqual(self.admin.get(materiais).json()["materiais"], [material.json()["material"]])
 
         entrada_admin = self._payload(WABA_ADMIN, PHONE_ADMIN, "Atendimento pela Meta", "wamid.admin")
         self.assertEqual(self._entregar([entrada_admin]).status_code, 200)
@@ -292,6 +297,27 @@ class CadastroIncorporadoEmpresasTests(unittest.TestCase):
         self.assertEqual([m["texto"] for m in ativa["mensagens"]], [
             "Pedido da empresa A", "Resposta enviada no celular A", "Recebido", "Enviado no celular", "Retorno no número A",
         ])
+
+        rota_materiais = "/api/ia/materiais"
+        cabecalhos = {"X-CRM-File-Name": "horarios.txt", "Content-Type": "application/octet-stream"}
+        material_a = empresa_a.post(rota_materiais, headers=cabecalhos, content=b"Agenda: atendimento apenas na segunda.")
+        material_b = empresa_b.post(rota_materiais, headers=cabecalhos, content=b"Agenda: atendimento apenas no domingo.")
+        self.assertEqual(material_a.status_code, 201, material_a.text)
+        self.assertEqual(material_b.status_code, 201, material_b.text)
+        self.assertEqual(empresa_a.get(rota_materiais).json()["materiais"], [material_a.json()["material"]])
+        self.assertEqual(empresa_b.get(rota_materiais).json()["materiais"], [material_b.json()["material"]])
+        self.assertEqual(empresa_b.delete(f"{rota_materiais}/{material_a.json()['material']['id']}").status_code, 404)
+        for cliente, dia, outro in ((empresa_a, "segunda", "domingo"), (empresa_b, "domingo", "segunda")):
+            config = cliente.put("/api/ia/config", json={"chave_api": "sk-chave-empresa-ficticia-123456789"})
+            self.assertEqual(config.status_code, 200, config.text)
+            resultado = json.dumps({"resposta": "Posso consultar nossa agenda.", "transferir": False})
+            saida = {"output": [{"type": "message", "content": [{"type": "output_text", "text": resultado}]}]}
+            with patch("atendimento_ia.requests.post", return_value=resposta(saida)) as openai:
+                teste = cliente.post("/api/ia/testar", json={"mensagem": "Como funciona a agenda?"})
+                self.assertEqual(teste.status_code, 200, teste.text)
+                contexto = json.loads(openai.call_args.kwargs["json"]["input"][-1]["content"])
+                self.assertIn(dia, str(contexto["materiais_referencia"]))
+                self.assertNotIn(outro, str(contexto["materiais_referencia"]))
 
     def test_recusa_waba_legada_e_numero_sem_coexistencia(self):
         empresa = self._empresa("empresa-c@example.com")

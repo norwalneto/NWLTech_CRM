@@ -378,7 +378,9 @@ def _responder_automaticamente(conversa_id, mensagem_id):
         conversa = chat_store.obter_conversa(conversa_id)
         if not _dentro_do_atendimento(conversa, mensagem_id):
             return
-        resultado = atendimento_ia.sugerir_resposta(cfg, chave, conversa["mensagens"])
+        resultado = atendimento_ia.sugerir_resposta(
+            cfg, chave, conversa["mensagens"], conta_id=chat_store.conta_whatsapp.get() or ID_ADMIN,
+        )
         if not _dentro_do_atendimento(chat_store.obter_conversa(conversa_id), mensagem_id):
             return
         if not atendimento_ia.config_publica()["automatica"]:

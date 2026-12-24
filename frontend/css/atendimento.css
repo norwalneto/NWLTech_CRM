@@ -451,9 +451,27 @@ body:has(.crm-inbox.active) .bottom-nav {
 
 .inbox-archive-dialog textarea {
     width: 100%;
-    min-height: 56px;
+    min-height: 72px;
+    padding: 10px 12px;
+    border: 1px solid var(--inbox-border);
+    border-radius: 9px;
+    background: var(--inbox-panel);
+    color: var(--text-main);
+    color-scheme: dark;
+    font-family: inherit;
     font-size: 1rem;
+    line-height: 1.45;
     resize: vertical;
+}
+
+.inbox-archive-dialog textarea::placeholder {
+    color: var(--inbox-muted);
+}
+
+.inbox-archive-dialog textarea:focus {
+    border-color: var(--inbox-accent);
+    outline: 2px solid rgb(179 167 255 / 24%);
+    outline-offset: 1px;
 }
 
 .inbox-archive-actions {
@@ -596,6 +614,7 @@ body:has(.crm-inbox.active) .bottom-nav {
 
 .inbox-envios-card h3,
 .ai-config h3,
+.ai-materials h3,
 .ai-preview h3 {
     margin-bottom: 12px;
 }
@@ -629,6 +648,121 @@ body:has(.crm-inbox.active) .bottom-nav {
     grid-template-columns: minmax(0, 1.3fr) minmax(265px, .85fr);
     gap: 14px;
     align-items: start;
+}
+
+.ai-side {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+}
+
+.ai-grid .form-card {
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.ai-connection {
+    margin-bottom: 14px;
+    padding: 10px 11px;
+    border: 1px solid var(--inbox-border);
+    border-radius: 9px;
+}
+
+.ai-connection summary {
+    color: var(--text-main);
+    font-size: .86rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.ai-connection .input-row {
+    flex-wrap: wrap;
+}
+
+.ai-connection .input-group {
+    min-width: min(100%, 140px);
+}
+
+.ai-file-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ai-materials form {
+    margin-top: 13px;
+}
+
+.ai-file-picker {
+    position: relative;
+    cursor: pointer;
+}
+
+.ai-file-picker input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: inherit;
+}
+
+.ai-file-picker:focus-within,
+.ai-toggle input:focus-visible {
+    outline: 2px solid var(--inbox-accent);
+    outline-offset: 3px;
+}
+
+.ai-file-selection,
+.ai-test-sources {
+    overflow-wrap: anywhere;
+}
+
+.ai-material-empty,
+.ai-test-sources {
+    margin-top: 10px;
+}
+
+.ai-material-feedback {
+    margin-top: 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ai-material-list {
+    display: grid;
+    gap: 7px;
+    margin-top: 12px;
+    list-style: none;
+}
+
+.ai-material-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 9px 7px 11px;
+    border: 1px solid var(--inbox-border);
+    border-radius: 9px;
+    background: var(--inbox-panel);
+}
+
+.ai-material-row > div:first-child {
+    flex: 1 1 120px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: .82rem;
+}
+
+.ai-material-row small {
+    display: block;
+    margin-top: 3px;
+    color: var(--inbox-muted);
+}
+
+.ai-material-row [data-confirmar] {
+    color: #ffbdc4;
 }
 
 #ia-acesso {
@@ -669,8 +803,46 @@ body:has(.crm-inbox.active) .bottom-nav {
 }
 
 .ai-toggle input {
-    accent-color: var(--inbox-accent);
-    margin-top: 3px;
+    appearance: none;
+    display: grid;
+    align-items: center;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 21px;
+    margin-top: 1px;
+    padding: 0 3px;
+    border: 1px solid var(--inbox-border);
+    border-radius: 20px;
+    background: var(--inbox-panel);
+    cursor: pointer;
+}
+
+.ai-toggle input::before {
+    content: "";
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--inbox-muted);
+}
+
+.ai-toggle input:checked {
+    border-color: var(--inbox-action);
+    background: var(--inbox-action);
+}
+
+.ai-toggle input:checked::before {
+    justify-self: end;
+    background: var(--inbox-action-ink);
+}
+
+.ai-toggle input:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+    .ai-toggle input { appearance: auto; }
+    .ai-toggle input::before { display: none; }
 }
 
 .ai-toggle small {

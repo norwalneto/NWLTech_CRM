@@ -1,6 +1,9 @@
 let iaConfig = null;
+let consultaMateriaisIA = 0;
+let alterandoMateriaisIA = false;
 
 function exibirConfigIA(dados) {
+    if (iaConfig === null && !dados.chave_configurada) document.getElementById("ia-conexao").open = true;
     iaConfig = dados;
     document.getElementById("ia-painel").hidden = false;
     document.getElementById("ia-modelo").value = dados.modelo;
@@ -46,6 +49,12 @@ async function salvarAjustesIA(remover = false) {
     };
     const chave = document.getElementById("ia-chave-api").value.trim();
     if (chave && !remover) dados.chave_api = chave;
+    if (!dados.modelo) {
+        document.getElementById("ia-conexao").open = true;
+        document.getElementById("ia-modelo").focus();
+        mostrarFeedback("ia-feedback", "Informe o modelo de IA.", "erro");
+        return;
+    }
     botao.disabled = true;
     try {
         const salvo = await apiCRM("/api/ia/config", jsonCRM("PUT", dados));
@@ -68,16 +77,134 @@ function removerChaveIA() {
     }
 }
 
+function renderizarMateriaisIA(materiais) {
+    const lista = document.getElementById("ia-materiais-lista");
+    const formatar = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+    lista.innerHTML = materiais.map(material => {
+        const nome = escaparHtml(material.nome);
+        const tamanho = material.tamanho < 1024 ? `${material.tamanho} bytes` : `${formatar.format(material.tamanho / 1024)} KB`;
+        return `<li class="ai-material-row">
+            <div><strong>${nome}</strong><small>${tamanho}</small></div>
+            <div class="ai-file-actions">
+                <button type="button" class="inbox-subtle" data-action="confirmar-material-ia" data-iniciar
+                    aria-label="Remover ${nome}">Remover</button>
+                <button type="button" class="inbox-subtle" data-action="confirmar-material-ia" data-cancelar hidden>Cancelar</button>
+                <button type="button" class="inbox-subtle" data-action="remover-material-ia" data-confirmar
+                    data-id="${escaparHtml(material.id)}" hidden>Confirmar remoção</button>
+            </div>
+        </li>`;
+    }).join("");
+    lista.hidden = materiais.length === 0;
+    document.getElementById("ia-materiais-vazio").hidden = materiais.length > 0;
+}
+
+async function carregarMateriaisIA() {
+    const consulta = ++consultaMateriaisIA;
+    try {
+        const { materiais } = await apiCRM("/api/ia/materiais");
+        if (consulta !== consultaMateriaisIA) return false;
+        renderizarMateriaisIA(materiais);
+        mostrarFeedback("ia-materiais-feedback");
+        return true;
+    } catch (erro) {
+        if (consulta === consultaMateriaisIA) mostrarFeedback("ia-materiais-feedback", erro.message, "erro");
+        return false;
+    }
+}
+
+function selecionarMateriaisIA() {
+    const arquivos = Array.from(document.getElementById("ia-arquivos").files);
+    document.getElementById("ia-adicionar-arquivos").disabled = alterandoMateriaisIA || arquivos.length === 0;
+    mostrarFeedback("ia-arquivos-selecionados", arquivos.length > 3 ? `${arquivos.length} arquivos selecionados`
+        : arquivos.map(arquivo => arquivo.name).join(" · "));
+}
+
+async function enviarMateriaisIA() {
+    const input = document.getElementById("ia-arquivos");
+    const arquivos = Array.from(input.files);
+    if (alterandoMateriaisIA || !arquivos.length) return;
+    const feedback = "ia-materiais-feedback";
+    if (arquivos.length > 12) {
+        mostrarFeedback(feedback, "Selecione até 12 arquivos por vez.", "erro");
+        return;
+    }
+    alterandoMateriaisIA = true;
+    input.disabled = true;
+    selecionarMateriaisIA();
+    mostrarFeedback(feedback, "Adicionando materiais…");
+    const falhas = [];
+    let adicionados = 0;
+    try {
+        for (const arquivo of arquivos) {
+            try {
+                if (arquivo.size > 128 * 1024) throw new Error("O limite por arquivo é de 128 KB.");
+                await apiCRM("/api/ia/materiais", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/octet-stream", "X-CRM-File-Name": encodeURIComponent(arquivo.name) },
+                    body: arquivo,
+                });
+                adicionados++;
+            } catch (erro) {
+                falhas.push(`${arquivo.name} — ${erro.message}`);
+            }
+        }
+        input.value = "";
+        if (await carregarMateriaisIA()) {
+            const sucesso = adicionados === 1 ? "1 arquivo adicionado." : adicionados ? `${adicionados} arquivos adicionados.` : "";
+            mostrarFeedback(feedback, [sucesso, ...falhas].filter(Boolean).join("\n"), falhas.length ? "erro" : "sucesso");
+        }
+    } finally {
+        alterandoMateriaisIA = false;
+        input.disabled = false;
+        selecionarMateriaisIA();
+    }
+}
+
+function alternarRemocaoMaterialIA(botao) {
+    const grupo = botao.parentElement;
+    const inicio = grupo.querySelector("[data-iniciar]");
+    const cancelar = grupo.querySelector("[data-cancelar]");
+    const confirmar = grupo.querySelector("[data-confirmar]");
+    const aberta = botao === inicio;
+    inicio.hidden = aberta;
+    cancelar.hidden = confirmar.hidden = !aberta;
+    (aberta ? confirmar : inicio).focus();
+}
+
+async function removerMaterialIA(botao) {
+    if (alterandoMateriaisIA || botao.disabled) return;
+    const feedback = "ia-materiais-feedback";
+    alterandoMateriaisIA = true;
+    botao.disabled = true;
+    selecionarMateriaisIA();
+    try {
+        await apiCRM(`/api/ia/materiais/${encodeURIComponent(botao.dataset.id)}`, { method: "DELETE" });
+        if (await carregarMateriaisIA()) {
+            mostrarFeedback(feedback, "Material removido da base de atendimento.", "sucesso");
+            document.getElementById("ia-arquivos").focus();
+        }
+    } catch (erro) {
+        mostrarFeedback(feedback, erro.message, "erro");
+    } finally {
+        alterandoMateriaisIA = false;
+        botao.disabled = false;
+        selecionarMateriaisIA();
+    }
+}
+
 async function testarAtendimentoIA() {
     const botao = document.getElementById("ia-testar");
     if (botao.disabled) return;
     const mensagem = document.getElementById("ia-mensagem-teste").value.trim();
     if (!mensagem) return;
     botao.disabled = true;
+    mostrarFeedback("ia-fontes-teste");
     mostrarFeedback("ia-resposta-teste", "Preparando resposta…");
     try {
         const dados = await apiCRM("/api/ia/testar", jsonCRM("POST", { mensagem }));
         mostrarFeedback("ia-resposta-teste", dados.resposta + (dados.transferir ? "\n\nEncaminhamento à equipe" : ""));
+        const arquivos = dados.materiais_consultados || [];
+        if (arquivos.length) mostrarFeedback("ia-fontes-teste", `Materiais consultados · ${arquivos.join(" · ")}`);
     } catch (erro) {
         mostrarFeedback("ia-resposta-teste", erro.message, "erro");
     } finally {

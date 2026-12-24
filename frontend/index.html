@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NWL Tech CRM</title>
     <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/atendimento.css?v=20261224-3">
+    <link rel="stylesheet" href="/css/atendimento.css?v=20261224-4">
     <link rel="stylesheet" href="/css/vidro.css">
     <link rel="stylesheet" href="/css/painel.css?v=20261223-5">
     <link rel="stylesheet" href="/css/ajustes.css?v=20261224-2">
@@ -484,53 +484,82 @@
             <div class="inbox-toolbar">
                 <div>
                     <h2>Assistente de IA</h2>
-                    <p class="inbox-channel">Atendimento da NWL Tech</p>
+                    <p class="inbox-channel">Atendimento da sua empresa</p>
                 </div>
             </div>
             <div id="ia-feedback" class="inbox-feedback" role="status" hidden></div>
             <div id="ia-painel" class="ai-grid">
                 <form class="form-card ai-config" data-submit="salvar-ia">
-                    <h3>OpenAI</h3>
-                    <p id="ia-chave-status" class="desc-sm"></p>
-                    <div class="input-row">
-                        <div class="input-group">
-                            <label for="ia-chave-api">Chave da API</label>
-                            <input id="ia-chave-api" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
-                        </div>
-                        <div class="input-group">
-                            <label for="ia-modelo">Modelo</label>
-                            <input id="ia-modelo" maxlength="100" required value="gpt-5-mini">
-                        </div>
-                    </div>
-                    <button type="button" id="ia-remover-chave" class="inbox-subtle" data-action="remover-chave-ia" hidden>Remover chave cadastrada</button>
+                    <h3>Perfil da empresa</h3>
                     <div class="input-group">
-                        <label for="ia-instrucoes">Como o agente deve atender</label>
-                        <textarea id="ia-instrucoes" rows="4" maxlength="5000"></textarea>
+                        <label for="ia-conhecimento">Sobre a empresa</label>
+                        <textarea id="ia-conhecimento" rows="4" maxlength="10000"
+                            placeholder="O que sua empresa oferece, para quem atende e em quais regiões."></textarea>
                     </div>
                     <div class="input-group">
-                        <label for="ia-conhecimento">Base de atendimento</label>
-                        <textarea id="ia-conhecimento" rows="4" maxlength="10000" placeholder="Serviços, regiões, condições e informações confirmadas"></textarea>
+                        <label for="ia-instrucoes">Como a IA deve atender</label>
+                        <textarea id="ia-instrucoes" rows="4" maxlength="5000"
+                            placeholder="Defina o tom, o que perguntar e quando chamar alguém da equipe."></textarea>
                     </div>
                     <div class="input-group">
                         <label for="ia-exemplos">Exemplos de conversa</label>
-                        <textarea id="ia-exemplos" rows="5" maxlength="10000" placeholder="Cliente: Quero um site para minha clínica.&#10;Agente: Qual serviço da clínica você quer destacar primeiro?"></textarea>
+                        <textarea id="ia-exemplos" rows="4" maxlength="10000" placeholder="Cliente: Quero um site para minha clínica.&#10;Assistente: Qual serviço da clínica você quer destacar primeiro?"></textarea>
                     </div>
+                    <details id="ia-conexao" class="ai-connection">
+                        <summary>Conexão com a OpenAI</summary>
+                        <p id="ia-chave-status" class="desc-sm"></p>
+                        <div class="input-row">
+                            <div class="input-group">
+                                <label for="ia-chave-api">Chave da OpenAI</label>
+                                <input id="ia-chave-api" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
+                            </div>
+                            <div class="input-group">
+                                <label for="ia-modelo">Modelo de IA</label>
+                                <input id="ia-modelo" minlength="1" maxlength="100" value="gpt-5-mini">
+                            </div>
+                        </div>
+                        <button type="button" id="ia-remover-chave" class="inbox-subtle" data-action="remover-chave-ia" hidden>Remover chave cadastrada</button>
+                    </details>
                     <label class="ai-toggle">
-                        <input type="checkbox" id="ia-automatica">
-                        <span>Responder automaticamente a novas mensagens <small id="ia-automatica-status"></small></span>
+                        <input type="checkbox" role="switch" id="ia-automatica" aria-labelledby="ia-automatica-titulo"
+                            aria-describedby="ia-automatica-status">
+                        <span><span id="ia-automatica-titulo">Respostas automáticas no WhatsApp</span>
+                            <small id="ia-automatica-status"></small></span>
                     </label>
                     <button type="submit" id="ia-salvar" class="inbox-primary">Salvar ajustes</button>
                 </form>
-                <form class="form-card ai-preview" data-submit="testar-ia">
-                    <h3>Simular atendimento</h3>
-                    <p class="desc-sm">Teste as orientações salvas com uma mensagem de exemplo. A resposta aparece aqui.</p>
-                    <div class="input-group">
-                        <label for="ia-mensagem-teste">Mensagem de teste</label>
-                        <textarea id="ia-mensagem-teste" maxlength="2000" rows="4" required placeholder="Quero fazer um site para minha empresa."></textarea>
-                    </div>
-                    <button type="submit" id="ia-testar" class="inbox-secondary">Gerar resposta de teste</button>
-                    <div id="ia-resposta-teste" class="ai-test-result" role="status" hidden></div>
-                </form>
+                <div class="ai-side">
+                    <section class="form-card ai-materials" aria-labelledby="ia-materiais-titulo">
+                        <h3 id="ia-materiais-titulo">Materiais de referência</h3>
+                        <p class="desc-sm">Adicione catálogos, perguntas frequentes e informações sobre seus serviços. A IA consulta os trechos relevantes ao responder.</p>
+                        <form data-submit="enviar-materiais-ia">
+                            <div class="ai-file-actions">
+                                <label class="inbox-secondary ai-file-picker">
+                                    <i class="fa-solid fa-paperclip" aria-hidden="true"></i> Escolher arquivos
+                                    <input type="file" id="ia-arquivos" accept=".md,.txt" multiple data-change="selecionar-materiais-ia"
+                                        aria-describedby="ia-arquivos-ajuda ia-arquivos-selecionados">
+                                </label>
+                                <button type="submit" id="ia-adicionar-arquivos" class="inbox-primary" disabled>Adicionar à base</button>
+                            </div>
+                            <p id="ia-arquivos-ajuda" class="desc-sm">Até 12 arquivos .md ou .txt, com até 128 KB cada.</p>
+                            <p id="ia-arquivos-selecionados" class="desc-sm ai-file-selection" hidden></p>
+                        </form>
+                        <p id="ia-materiais-feedback" class="inbox-feedback ai-material-feedback" role="status" hidden></p>
+                        <p id="ia-materiais-vazio" class="desc-sm ai-material-empty" hidden>Nenhum material adicionado.</p>
+                        <ul id="ia-materiais-lista" class="ai-material-list" aria-label="Arquivos adicionados" hidden></ul>
+                    </section>
+                    <form class="form-card ai-preview" data-submit="testar-ia">
+                        <h3>Simular atendimento</h3>
+                        <p class="desc-sm">Experimente uma pergunta de cliente para ver a resposta e os materiais consultados.</p>
+                        <div class="input-group">
+                            <label for="ia-mensagem-teste">Mensagem de teste</label>
+                            <textarea id="ia-mensagem-teste" maxlength="2000" rows="4" required placeholder="Quais serviços vocês oferecem?"></textarea>
+                        </div>
+                        <button type="submit" id="ia-testar" class="inbox-secondary">Gerar resposta de teste</button>
+                        <div id="ia-resposta-teste" class="ai-test-result" role="status" hidden></div>
+                        <p id="ia-fontes-teste" class="desc-sm ai-test-sources" hidden></p>
+                    </form>
+                </div>
             </div>
         </section>
 
@@ -796,9 +825,9 @@
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
     <script src="/js/conta.js?v=20261223-7" defer></script>
-    <script src="/js/app.js?v=20261224-3" defer></script>
+    <script src="/js/app.js?v=20261224-4" defer></script>
     <script src="/js/whatsapp.js?v=20261224-3" defer></script>
-    <script src="/js/atendimento-ia.js?v=20261223-9" defer></script>
+    <script src="/js/atendimento-ia.js?v=20261224-4" defer></script>
     <script src="/js/ajustes.js?v=20261224-2" defer></script>
 </body>
 </html>

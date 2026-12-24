@@ -23,9 +23,11 @@ from buscador import executar_busca_google_maps, formatar_link_whatsapp
 import atendimento_ia
 import autenticacao
 import cadastro
+import empresas
 from demonstracao import Demonstracao
 import whatsapp
 import whatsapp_config
+import whatsapp_embedded
 
 load_dotenv(BASE_DIR / ".env")
 init_storage()
@@ -44,6 +46,8 @@ crm_admin = APIRouter(prefix="/api", dependencies=[Depends(autenticacao.exigir_a
 crm_leads = APIRouter(prefix="/api/leads")
 app.include_router(autenticacao.router)
 app.include_router(cadastro.router)
+app.include_router(empresas.router)
+app.include_router(whatsapp_embedded.router)
 app.include_router(whatsapp.router)
 app.include_router(whatsapp_config.router)
 app.include_router(whatsapp.webhook_router)

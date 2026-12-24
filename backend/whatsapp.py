@@ -11,12 +11,15 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 import atendimento_ia
 import chat_store
 from autenticacao import selecionar_conta, limitar, usuario_ativo, Usuario, ID_REVISOR_DEMONSTRACAO
 from database import modo_revisao, listar_leads
-from whatsapp_config import carregar_config_meta, graph_versao, segredo_webhook
+from whatsapp_config import (
+    ConexaoMeta, WEBHOOK_EMPRESAS, carregar_config_meta, graph_versao, segredo_webhook, token_verificacao_empresas,
+)
 
 router = APIRouter(dependencies=[Depends(selecionar_conta)])
 webhook_router = APIRouter()
@@ -94,6 +97,8 @@ def _post_meta(pedido: dict, cfg: dict):
     if not resp.ok:
         erro = dados.get("error") or {}
         if erro.get("code") == 190:
+            if chat_store.conta_whatsapp.get() and not modo_revisao():
+                raise HTTPException(400, "A autorização da Meta venceu ou foi revogada. Reconecte o WhatsApp em Ajustes.")
             raise HTTPException(400, "A Meta recusou o token do WhatsApp. Confira a configuração do backend.")
         if erro.get("code") == 131030:
             raise HTTPException(400, "A Meta não autorizou este destinatário de teste. Confira o número completo na lista de destinatários autorizados da Meta.")
@@ -177,8 +182,7 @@ def enviar_template_whatsapp(req: EnviarTemplateWhatsAppRequest):
     }, f"Modelo: {nome} · {idioma}")
 
 
-def _validar_webhook(hub_mode, hub_verify_token, hub_challenge):
-    esperado = carregar_config_meta()["verify_token"]
+def _validar_desafio(hub_mode, hub_verify_token, hub_challenge, esperado):
     if not esperado:
         raise HTTPException(503, "Configure o token de verificação do WhatsApp.")
     if hub_mode == "subscribe" and hub_challenge and hmac.compare_digest((hub_verify_token or "").encode(), esperado.encode()):
@@ -211,7 +215,20 @@ def verificar_webhook(
     hub_verify_token: Optional[str] = Query(None, alias="hub.verify_token"),
     hub_challenge: Optional[str] = Query(None, alias="hub.challenge"),
 ):
-    return _validar_webhook(hub_mode, hub_verify_token, hub_challenge)
+    return _validar_desafio(hub_mode, hub_verify_token, hub_challenge, carregar_config_meta()["verify_token"])
+
+
+@webhook_router.get(WEBHOOK_EMPRESAS)
+def verificar_webhook_empresas(
+    hub_mode: Optional[str] = Query(None, alias="hub.mode"),
+    hub_verify_token: Optional[str] = Query(None, alias="hub.verify_token"),
+    hub_challenge: Optional[str] = Query(None, alias="hub.challenge"),
+):
+    if modo_revisao():
+        raise HTTPException(404)
+    return _validar_desafio(
+        hub_mode, hub_verify_token, hub_challenge, token_verificacao_empresas(),
+    )
 
 
 def _texto_recebido(msg: dict, tipo: str):
@@ -228,6 +245,42 @@ def _texto_recebido(msg: dict, tipo: str):
     return f"{rotulo} · {legenda}" if legenda else rotulo
 
 
+def _instante_meta(msg: dict):
+    try:
+        return min(int(msg["timestamp"]), int(time.time()))
+    except (TypeError, ValueError, KeyError):
+        return int(time.time())
+
+
+def _processar_mensagens(valor: dict, destinos=None):
+    recebidas = []
+    nomes = {}
+    for contato in valor.get("contacts") or []:
+        nome = (contato.get("profile") or {}).get("name")
+        if nome:
+            for identificador in (contato.get("wa_id"), contato.get("user_id")):
+                if identificador:
+                    nomes[identificador] = nome
+    for status in valor.get("statuses") or []:
+        chat_store.registrar_entrega(status.get("id"), status.get("status"))
+    for msg in valor.get("messages") or []:
+        telefone, bsuid = msg.get("from") or "", msg.get("from_user_id") or ""
+        meta_id = msg.get("id")
+        if destinos is not None and not any(chat_store.telefones_equivalentes(telefone, d) for d in destinos):
+            continue
+        if not meta_id or not (telefone or bsuid):
+            continue
+        tipo = msg.get("type") or "unsupported"
+        conversa_id, mensagem_id, nova = chat_store.registrar_mensagem(
+            telefone=telefone, bsuid=bsuid, nome=nomes.get(telefone) or nomes.get(bsuid) or "",
+            texto=_texto_recebido(msg, tipo), tipo=tipo, direcao="received", meta_id=meta_id,
+            instante=_instante_meta(msg),
+        )
+        if nova and tipo == "text" and destinos is None:
+            recebidas.append((conversa_id, mensagem_id))
+    return recebidas
+
+
 def _processar_payload(payload: dict):
     cfg = carregar_config_meta()
     recebidas = []
@@ -238,37 +291,61 @@ def _processar_payload(payload: dict):
                 continue
             valor = change.get("value") or {}
             phone_id = (valor.get("metadata") or {}).get("phone_number_id")
-            if not cfg["phone_number_id"] or str(phone_id) != cfg["phone_number_id"]:
-                continue
-            pode_agendar = destinos is None
-            nomes = {}
-            for contato in valor.get("contacts") or []:
-                nome = (contato.get("profile") or {}).get("name")
-                if nome:
-                    for identificador in (contato.get("wa_id"), contato.get("user_id")):
-                        if identificador:
-                            nomes[identificador] = nome
-            for status in valor.get("statuses") or []:
-                chat_store.registrar_entrega(status.get("id"), status.get("status"))
-            for msg in valor.get("messages") or []:
-                telefone, bsuid = msg.get("from") or "", msg.get("from_user_id") or ""
-                meta_id = msg.get("id")
-                if destinos is not None and not any(chat_store.telefones_equivalentes(telefone, d) for d in destinos):
-                    continue
-                if not meta_id or not (telefone or bsuid):
-                    continue
-                tipo = msg.get("type") or "unsupported"
-                try:
-                    instante = min(int(msg["timestamp"]), int(time.time()))
-                except (TypeError, ValueError, KeyError):
-                    instante = int(time.time())
-                conversa_id, mensagem_id, nova = chat_store.registrar_mensagem(
-                    telefone=telefone, bsuid=bsuid, nome=nomes.get(telefone) or nomes.get(bsuid) or "",
-                    texto=_texto_recebido(msg, tipo), tipo=tipo, direcao="received", meta_id=meta_id, instante=instante,
-                )
-                if nova and tipo == "text" and pode_agendar:
-                    recebidas.append((conversa_id, mensagem_id))
+            if cfg["phone_number_id"] and str(phone_id) == cfg["phone_number_id"]:
+                recebidas.extend(_processar_mensagens(valor, destinos))
     return recebidas
+
+
+def _processar_ecos(valor: dict):
+    for msg in valor.get("message_echoes") or []:
+        telefone, bsuid = msg.get("to") or "", msg.get("to_user_id") or ""
+        meta_id = msg.get("id")
+        if not meta_id or not (telefone or bsuid):
+            continue
+        tipo = msg.get("type") or "unsupported"
+        chat_store.registrar_mensagem(
+            telefone=telefone, bsuid=bsuid, texto=_texto_recebido(msg, tipo),
+            tipo=tipo, direcao="sent", meta_id=meta_id, instante=_instante_meta(msg),
+        )
+        chat_store.registrar_entrega(meta_id, "sent")
+
+
+def _processar_payload_empresas(payload: dict):
+    if payload.get("object") != "whatsapp_business_account":
+        return []
+    eventos = []
+    for entry in payload.get("entry") or []:
+        waba_id = str(entry.get("id") or "")
+        for change in entry.get("changes") or []:
+            campo = change.get("field")
+            if campo not in {"messages", "smb_message_echoes"}:
+                continue
+            valor = change.get("value") or {}
+            phone_id = str((valor.get("metadata") or {}).get("phone_number_id") or "")
+            if waba_id and phone_id:
+                eventos.append((waba_id, phone_id, campo, valor))
+
+    if not eventos:
+        return []
+    with chat_store.sessoes()() as db:
+        query = select(ConexaoMeta).join(Usuario).where(
+            Usuario.papel == "empresa", ConexaoMeta.phone_number_id.in_({evento[1] for evento in eventos}),
+        )
+        contas = {(canal.waba_id, canal.phone_number_id): canal.conta_id for canal in db.scalars(query)}
+    respostas = []
+    for waba_id, phone_id, campo, valor in eventos:
+        conta_id = contas.get((waba_id, phone_id))
+        if conta_id is None:
+            continue
+        contexto = chat_store.conta_whatsapp.set(conta_id)
+        try:
+            if campo == "smb_message_echoes":
+                _processar_ecos(valor)
+            else:
+                respostas.extend((conta_id, c, m) for c, m in _processar_mensagens(valor))
+        finally:
+            chat_store.conta_whatsapp.reset(contexto)
+    return respostas
 
 
 def _dentro_do_atendimento(conversa, mensagem_id):
@@ -308,11 +385,7 @@ def _responder_no_canal(conta_id, conversa_id, mensagem_id):
         chat_store.conta_whatsapp.reset(token)
 
 
-@webhook_router.post("/api/webhook/whatsapp/{conta_id}", dependencies=[Depends(_canal_pessoal)])
-@webhook_router.post("/webhook")
-@webhook_router.post("/api/webhook/whatsapp")
-async def receber_webhook(request: Request, tarefas: BackgroundTasks):
-    segredo = segredo_webhook()
+async def _ler_webhook_assinado(request: Request, segredo: str):
     if not segredo:
         raise HTTPException(503, "Configure o App Secret da Meta para receber mensagens.")
     corpo = bytearray()
@@ -330,11 +403,29 @@ async def receber_webhook(request: Request, tarefas: BackgroundTasks):
         raise HTTPException(400, "Webhook deve conter JSON válido.") from exc
     if not isinstance(payload, dict):
         raise HTTPException(400, "Webhook inválido.")
+    return payload
+
+
+@webhook_router.post("/api/webhook/whatsapp/{conta_id}", dependencies=[Depends(_canal_pessoal)])
+@webhook_router.post("/webhook")
+@webhook_router.post("/api/webhook/whatsapp")
+async def receber_webhook(request: Request, tarefas: BackgroundTasks):
+    payload = await _ler_webhook_assinado(request, segredo_webhook())
     agendadas = await run_in_threadpool(_processar_payload, payload)
     for conversa_id, mensagem_id in agendadas:
         tarefas.add_task(_responder_no_canal, chat_store.conta_whatsapp.get(), conversa_id, mensagem_id)
     return {"status": "recebido"}
 
+
+@webhook_router.post(WEBHOOK_EMPRESAS)
+async def receber_webhook_empresas(request: Request, tarefas: BackgroundTasks):
+    if modo_revisao():
+        raise HTTPException(404)
+    payload = await _ler_webhook_assinado(request, os.getenv("WHATSAPP_EMBEDDED_APP_SECRET", "").strip())
+    agendadas = await run_in_threadpool(_processar_payload_empresas, payload)
+    for conta_id, conversa_id, mensagem_id in agendadas:
+        tarefas.add_task(_responder_no_canal, conta_id, conversa_id, mensagem_id)
+    return {"status": "recebido"}
 
 
 @router.post("/api/whatsapp/criar-template")

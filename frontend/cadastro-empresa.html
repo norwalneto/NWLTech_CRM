@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Ativar conta empresarial · NWL Tech CRM</title>
+    <link rel="stylesheet" href="/css/login.css">
+    <link rel="stylesheet" href="/css/conexao.css">
+    <link rel="stylesheet" href="/css/legal.css">
+    <script src="/js/conta.js" defer></script>
+    <script src="/js/cadastro-empresa.js" defer></script>
+</head>
+<body>
+    <main class="acesso acesso-etapa">
+        <section class="acesso-painel" aria-labelledby="empresa-titulo">
+            <div class="marca"><span class="marca-simbolo" aria-hidden="true"></span><span>NWL <strong>TECH</strong></span></div>
+            <div class="acesso-cabecalho">
+                <h1 id="empresa-titulo">Ative sua conta empresarial</h1>
+                <p id="empresa-descricao">Crie uma senha para entrar com o e-mail que recebeu o convite.</p>
+            </div>
+            <form id="ativar-empresa" class="acesso-formulario" method="post" hidden>
+                <label for="empresa-nova-senha">Senha</label>
+                <input id="empresa-nova-senha" type="password" autocomplete="new-password" minlength="14" maxlength="128" aria-describedby="empresa-senha-ajuda" required>
+                <p class="acesso-ajuda" id="empresa-senha-ajuda">Use pelo menos 14 caracteres.</p>
+                <label for="empresa-confirmar-senha">Confirme a senha</label>
+                <input id="empresa-confirmar-senha" type="password" autocomplete="new-password" minlength="14" maxlength="128" required>
+                <button type="submit" class="acesso-continuar">Ativar conta</button>
+            </form>
+            <p id="empresa-retorno" class="acesso-retorno" role="status" hidden></p>
+            <a href="/login" class="acesso-link acesso-voltar">Voltar ao login</a>
+            <nav class="crm-legal-links" aria-label="Documentos legais">
+                <a href="/privacidade">Política de Privacidade</a>
+                <a href="/termos">Termos de Uso</a>
+            </nav>
+        </section>
+    </main>
+</body>
+</html>

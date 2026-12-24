@@ -4,6 +4,11 @@ map "$http_origin|$http_host" $crm_allowed_origin {
     "~^https?://([^|]+)\|\1$" 1;
 }
 
+map $uri $crm_csp {
+    default "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    /whatsapp-conectar.html "default-src 'none'; script-src 'self' https://connect.facebook.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://www.facebook.com https://graph.facebook.com; frame-src https://www.facebook.com https://staticxx.facebook.com https://business.facebook.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+}
+
 server {
     listen ${PORT};
     server_name _;
@@ -16,7 +21,7 @@ server {
     add_header Referrer-Policy "no-referrer" always;
     add_header X-Frame-Options "DENY" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
+    add_header Content-Security-Policy $crm_csp always;
 
     resolver ${NGINX_LOCAL_RESOLVERS} valid=15s;
     set $crm_backend "${CRM_BACKEND_URL}";
@@ -39,6 +44,16 @@ server {
 
     location = /login {
         try_files /login.html =404;
+    }
+
+    location = /cadastro-empresa {
+        try_files /cadastro-empresa.html =404;
+    }
+
+    location = /whatsapp/conectar {
+        auth_request /_sessao;
+        error_page 401 = @entrar;
+        try_files /whatsapp-conectar.html =404;
     }
 
     location = /privacidade {
@@ -94,6 +109,12 @@ server {
     }
 
     location = /api/webhook/whatsapp {
+        access_log off;
+        client_max_body_size 3m;
+        proxy_pass $crm_backend;
+    }
+
+    location = /api/webhooks/whatsapp/empresas {
         access_log off;
         client_max_body_size 3m;
         proxy_pass $crm_backend;

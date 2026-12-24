@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/atendimento.css?v=20261223-11">
     <link rel="stylesheet" href="/css/vidro.css">
     <link rel="stylesheet" href="/css/painel.css?v=20261223-5">
-    <link rel="stylesheet" href="/css/ajustes.css?v=20261223-9">
+    <link rel="stylesheet" href="/css/ajustes.css?v=20261224-1">
     <link rel="stylesheet" href="/css/icones.css">
     <link rel="stylesheet" href="/css/legal.css">
 </head>
@@ -522,55 +522,63 @@
                             <h3 id="ajustes-whatsapp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp Business</h3>
                             <span id="meta-config-estado" class="ajustes-estado">Consultando ajustes</span>
                         </div>
-                        <div class="input-group">
-                            <label for="config-webhook-url">URL de retorno da Meta (webhook)</label>
-                            <div class="ajustes-copiar">
-                                <input id="config-webhook-url" type="url" readonly>
-                                <button type="button" class="inbox-secondary" data-action="copiar-webhook" disabled>Copiar</button>
+                        <div class="ajustes-empresa" id="meta-config-empresa" hidden>
+                            <p id="meta-numero-empresa" class="desc-sm"></p>
+                            <p id="meta-disponibilidade" class="desc-sm" hidden>A conexão da Meta está aguardando ativação pela NWL Tech.</p>
+                            <a href="/whatsapp/conectar" id="meta-conectar" class="inbox-primary ajustes-link-acao" hidden>Conectar WhatsApp</a>
+                            <button type="button" id="meta-conectar-indisponivel" class="inbox-primary" disabled hidden>Conectar WhatsApp</button>
+                        </div>
+                        <div id="meta-config-manual" hidden>
+                            <div class="input-group">
+                                <label for="config-webhook-url">URL de retorno da Meta (webhook)</label>
+                                <div class="ajustes-copiar">
+                                    <input id="config-webhook-url" type="url" readonly>
+                                    <button type="button" class="inbox-secondary" data-action="copiar-webhook" disabled>Copiar</button>
+                                </div>
+                                <p class="desc-sm">Cole em WhatsApp → Configuração no Meta for Developers.</p>
                             </div>
-                            <p class="desc-sm">Cole em WhatsApp → Configuração no Meta for Developers.</p>
+                            <div class="ajustes-acoes">
+                                <button type="button" class="inbox-secondary" id="meta-testar" data-action="testar-meta" disabled>Verificar integração</button>
+                                <button type="button" class="inbox-primary" id="meta-ativar" data-action="ativar-meta" disabled hidden>Ativar recebimento</button>
+                            </div>
+                            <p class="desc-sm" id="canal-compartilhado" hidden>Crie uma conta individual para conectar seu próprio WhatsApp.</p>
+                            <details class="ajustes-detalhes" id="credenciais-meta" hidden>
+                                <summary>Editar credenciais</summary>
+                                <form data-submit="salvar-meta" autocomplete="off">
+                                    <div class="input-row">
+                                        <div class="input-group">
+                                            <label for="meta-phone_number_id">ID do número de telefone</label>
+                                            <input id="meta-phone_number_id" inputmode="numeric" pattern="[0-9]{5,32}" maxlength="32">
+                                            <p class="desc-sm">Copie o <strong>Phone Number ID</strong> em Configuração da API.</p>
+                                        </div>
+                                        <div class="input-group">
+                                            <label for="meta-waba_id">ID da conta do WhatsApp</label>
+                                            <input id="meta-waba_id" inputmode="numeric" pattern="[0-9]{5,32}" maxlength="32">
+                                            <p class="desc-sm">Copie o <strong>WhatsApp Business Account ID</strong> na mesma tela.</p>
+                                        </div>
+                                    </div>
+                                    <div class="input-group">
+                                        <label for="meta-access_token">Token de acesso</label>
+                                        <input id="meta-access_token" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false">
+                                        <p class="desc-sm">No teste, use o token gerado em Configuração da API.</p>
+                                    </div>
+                                    <div class="input-row">
+                                        <div class="input-group">
+                                            <label for="meta-verify_token">Token de verificação</label>
+                                            <input id="meta-verify_token" type="password" autocomplete="new-password" minlength="24" maxlength="256" spellcheck="false">
+                                            <p class="desc-sm">Crie um valor aleatório e informe o mesmo valor ao salvar o webhook na Meta.</p>
+                                        </div>
+                                        <div class="input-group">
+                                            <label for="meta-app_secret">Chave secreta do app da Meta</label>
+                                            <input id="meta-app_secret" type="password" autocomplete="new-password" minlength="16" maxlength="256" spellcheck="false">
+                                            <p class="desc-sm">Copie o <strong>App Secret</strong> em Configurações do app → Básico.</p>
+                                        </div>
+                                    </div>
+                                    <p class="desc-sm">Preencha os campos que deseja atualizar. Campos gerenciados pelo Railway aparecem bloqueados.</p>
+                                    <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Salvar credenciais</button></div>
+                                </form>
+                            </details>
                         </div>
-                        <div class="ajustes-acoes">
-                            <button type="button" class="inbox-secondary" id="meta-testar" data-action="testar-meta" disabled>Verificar integração</button>
-                            <button type="button" class="inbox-primary" id="meta-ativar" data-action="ativar-meta" disabled hidden>Ativar recebimento</button>
-                        </div>
-                        <p class="desc-sm" id="canal-compartilhado" hidden>Crie uma conta individual para conectar seu próprio WhatsApp.</p>
-                        <details class="ajustes-detalhes" id="credenciais-meta" hidden>
-                            <summary>Editar credenciais</summary>
-                            <form data-submit="salvar-meta" autocomplete="off">
-                                <div class="input-row">
-                                    <div class="input-group">
-                                        <label for="meta-phone_number_id">ID do número de telefone</label>
-                                        <input id="meta-phone_number_id" inputmode="numeric" pattern="[0-9]{5,32}" maxlength="32">
-                                        <p class="desc-sm">Copie o <strong>Phone Number ID</strong> em Configuração da API.</p>
-                                    </div>
-                                    <div class="input-group">
-                                        <label for="meta-waba_id">ID da conta do WhatsApp</label>
-                                        <input id="meta-waba_id" inputmode="numeric" pattern="[0-9]{5,32}" maxlength="32">
-                                        <p class="desc-sm">Copie o <strong>WhatsApp Business Account ID</strong> na mesma tela.</p>
-                                    </div>
-                                </div>
-                                <div class="input-group">
-                                    <label for="meta-access_token">Token de acesso</label>
-                                    <input id="meta-access_token" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false">
-                                    <p class="desc-sm">No teste, use o token gerado em Configuração da API.</p>
-                                </div>
-                                <div class="input-row">
-                                    <div class="input-group">
-                                        <label for="meta-verify_token">Token de verificação</label>
-                                        <input id="meta-verify_token" type="password" autocomplete="new-password" minlength="24" maxlength="256" spellcheck="false">
-                                        <p class="desc-sm">Crie um valor aleatório e informe o mesmo valor ao salvar o webhook na Meta.</p>
-                                    </div>
-                                    <div class="input-group">
-                                        <label for="meta-app_secret">Chave secreta do app da Meta</label>
-                                        <input id="meta-app_secret" type="password" autocomplete="new-password" minlength="16" maxlength="256" spellcheck="false">
-                                        <p class="desc-sm">Copie o <strong>App Secret</strong> em Configurações do app → Básico.</p>
-                                    </div>
-                                </div>
-                                <p class="desc-sm">Preencha os campos que deseja atualizar. Campos gerenciados pelo Railway aparecem bloqueados.</p>
-                                <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Salvar credenciais</button></div>
-                            </form>
-                        </details>
                         <p id="meta-config-feedback" class="inbox-feedback" role="status" hidden></p>
                     </section>
 
@@ -599,7 +607,25 @@
                             <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Alterar senha</button></div>
                         </form>
                     </details>
-            <nav class="crm-legal-links" aria-label="Documentos legais"><a href="/privacidade">Política de Privacidade</a><a href="/exclusao-de-dados">Exclusão de dados</a><a href="/termos">Termos de Uso</a></nav>
+                    <details id="empresa-convites" class="ajustes-detalhes" hidden>
+                        <summary>Convidar empresa</summary>
+                        <form data-submit="convidar-empresa">
+                            <div class="input-group">
+                                <label for="empresa-email">E-mail da empresa</label>
+                                <input type="email" id="empresa-email" maxlength="254" autocomplete="off" required>
+                            </div>
+                            <div class="ajustes-acoes"><button type="submit" class="inbox-primary">Gerar convite</button></div>
+                        </form>
+                        <div id="empresa-convite-gerado" class="input-group" hidden>
+                            <label for="empresa-convite-link">Link de cadastro · Válido por 48 horas</label>
+                            <div class="ajustes-copiar">
+                                <input type="url" id="empresa-convite-link" readonly>
+                                <button type="button" class="inbox-secondary" data-action="copiar-convite">Copiar</button>
+                            </div>
+                        </div>
+                        <p id="empresa-convite-feedback" class="inbox-feedback" role="status" hidden></p>
+                    </details>
+                    <nav class="crm-legal-links" aria-label="Documentos legais"><a href="/privacidade">Política de Privacidade</a><a href="/exclusao-de-dados">Exclusão de dados</a><a href="/termos">Termos de Uso</a></nav>
                     <p id="conta-feedback" class="inbox-feedback ajustes-feedback-conta" role="status" hidden></p>
                 </section>
             </div>
@@ -741,9 +767,9 @@
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
     <script src="/js/conta.js?v=20261223-7" defer></script>
-    <script src="/js/app.js?v=20261223-11" defer></script>
+    <script src="/js/app.js?v=20261224-1" defer></script>
     <script src="/js/whatsapp.js?v=20261223-11" defer></script>
     <script src="/js/atendimento-ia.js?v=20261223-9" defer></script>
-    <script src="/js/ajustes.js?v=20261223-11" defer></script>
+    <script src="/js/ajustes.js?v=20261224-1" defer></script>
 </body>
 </html>

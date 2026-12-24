@@ -63,12 +63,14 @@ def _chave_preferencia(revisor_id: str | None):
 
 
 def carregar_config(revisor_id: str | None = None):
-    valor = chat_store.ler_preferencia(_chave_preferencia(revisor_id or chat_store.conta_whatsapp.get()))
+    conta_id = revisor_id or chat_store.conta_whatsapp.get()
+    valor = chat_store.ler_preferencia(_chave_preferencia(conta_id))
+    instrucoes = "Atenda clientes da empresa conforme as instruções e a base configuradas." if conta_id and not modo_revisao() else PADRAO_INSTRUCOES
     cfg = {
-        "modelo": PADRAO_MODELO, "instrucoes": PADRAO_INSTRUCOES, "conhecimento": "",
+        "modelo": PADRAO_MODELO, "instrucoes": instrucoes, "conhecimento": "",
         "exemplos": "", "automatica": False, **valor,
     }
-    chave = "" if modo_revisao() else os.getenv("OPENAI_API_KEY", "").strip()
+    chave = "" if conta_id or modo_revisao() else os.getenv("OPENAI_API_KEY", "").strip()
     origem = "ambiente" if chave else ""
     if not chave and valor.get("chave_cifrada"):
         try:
@@ -115,7 +117,8 @@ def atualizar_config(req: AtualizarIA, revisor_id: RevisorId):
 
     if req.automatica and not segredo_webhook():
         raise HTTPException(409, "Configure o App Secret da Meta para identificar os webhooks da Meta.")
-    if req.automatica and not (chave_cifrada or (not modo_revisao() and os.getenv("OPENAI_API_KEY", "").strip())):
+    chave_global = not revisor_id and not modo_revisao() and os.getenv("OPENAI_API_KEY", "").strip()
+    if req.automatica and not (chave_cifrada or chave_global):
         raise HTTPException(409, "Cadastre a chave da OpenAI antes de ativar as respostas automáticas.")
 
     valor["chave_cifrada"] = chave_cifrada

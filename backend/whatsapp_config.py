@@ -1,11 +1,16 @@
+import hmac
 import json
 import os
 import re
+import time
+from urllib.parse import urlsplit
 
 import requests
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
+from sqlalchemy import BigInteger, ForeignKey, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
 
 import chat_store
 from autenticacao import exigir_sessao, selecionar_conta, limitar, Usuario
@@ -17,6 +22,77 @@ PREFERENCIA = "whatsapp_meta"
 SEGREDOS = ("verify_token", "access_token", "app_secret")
 CAMPOS = ("phone_number_id", "waba_id", *SEGREDOS)
 CONFIG_PATH = BASE_DIR / "whatsapp_config.json"
+
+
+WEBHOOK_EMPRESAS = "/api/webhooks/whatsapp/empresas"
+ID_META = r"^[0-9]{5,32}$"
+
+
+class ConexaoMeta(chat_store.ChatBase):
+    __tablename__ = "crm_empresa_whatsapp"
+
+    conta_id: Mapped[str] = mapped_column(ForeignKey(Usuario.id), primary_key=True)
+    waba_id: Mapped[str] = mapped_column(String(32), unique=True)
+    phone_number_id: Mapped[str] = mapped_column(String(32), unique=True)
+    telefone: Mapped[str] = mapped_column(String(60))
+    nome_verificado: Mapped[str] = mapped_column(String(255))
+    token_cifrado: Mapped[str | None] = mapped_column(Text)
+    expira_em: Mapped[int | None] = mapped_column(BigInteger)
+    tentativa: Mapped[str] = mapped_column(String(64))
+
+
+def token_verificacao_empresas():
+    fornecido = os.getenv("WHATSAPP_EMBEDDED_VERIFY_TOKEN", "").strip()
+    if fornecido:
+        return fornecido
+    try:
+        return hmac.digest(chave_credenciais(), b"NWL Tech webhook empresas v1", "sha256").hex()
+    except ValueError:
+        return ""
+
+
+def parametros_incorporado():
+    app_id = os.getenv("WHATSAPP_EMBEDDED_APP_ID", "").strip()
+    config_id = os.getenv("WHATSAPP_EMBEDDED_CONFIG_ID", "").strip()
+    app_secret = os.getenv("WHATSAPP_EMBEDDED_APP_SECRET", "").strip()
+    verify_token = token_verificacao_empresas()
+    origem = (os.getenv("WHATSAPP_EMBEDDED_PUBLIC_ORIGIN") or os.getenv("CRM_PUBLIC_ORIGIN", "")).strip().rstrip("/")
+    try:
+        url = urlsplit(origem)
+        chave_credenciais()
+    except ValueError:
+        return None
+    if not (re.fullmatch(ID_META, app_id) and re.fullmatch(ID_META, config_id)
+            and len(app_secret) >= 16 and len(verify_token) >= 24
+            and url.scheme == "https" and url.hostname and not url.username and not url.password
+            and not url.path and not url.query and not url.fragment and len(origem + WEBHOOK_EMPRESAS) <= 200):
+        return None
+    return {
+        "app_id": app_id, "config_id": config_id, "app_secret": app_secret,
+        "verify_token": verify_token, "webhook": origem + WEBHOOK_EMPRESAS,
+    }
+
+
+def conexao_empresa(conta_id: str):
+    with chat_store.sessoes()() as db:
+        return db.get(ConexaoMeta, conta_id)
+
+
+def _config_empresa(conta_id: str):
+    cfg = dict.fromkeys(CAMPOS, "")
+    conexao = conexao_empresa(conta_id)
+    if not conexao or not conexao.token_cifrado:
+        return cfg
+    cfg.update(phone_number_id=conexao.phone_number_id, waba_id=conexao.waba_id)
+    if conexao.expira_em and conexao.expira_em <= int(time.time()):
+        return cfg
+    try:
+        cfg["access_token"] = Fernet(chave_credenciais()).decrypt(conexao.token_cifrado.encode()).decode()
+    except (InvalidToken, ValueError):
+        return cfg
+    cfg["app_secret"] = os.getenv("WHATSAPP_EMBEDDED_APP_SECRET", "").strip()
+    cfg["verify_token"] = token_verificacao_empresas()
+    return cfg
 
 
 class ConfigWhatsAppRequest(BaseModel):
@@ -50,6 +126,9 @@ def _config_local():
 
 
 def carregar_config_meta():
+    conta = chat_store.conta_whatsapp.get()
+    if conta and not modo_revisao():
+        return _config_empresa(conta)
     dados = {**_config_local(), **chat_store.ler_preferencia(_preferencia())}
     config = {}
     for campo in CAMPOS:
@@ -69,8 +148,11 @@ def segredo_webhook() -> str:
     return carregar_config_meta()["app_secret"]
 
 
-def graph_versao() -> str:
-    versao = os.getenv("WHATSAPP_GRAPH_API_VERSION", "v21.0").strip()
+def graph_versao(*, incorporado=False) -> str:
+    if incorporado or (chat_store.conta_whatsapp.get() and not modo_revisao()):
+        versao = os.getenv("WHATSAPP_EMBEDDED_GRAPH_API_VERSION", "v27.0").strip()
+    else:
+        versao = os.getenv("WHATSAPP_GRAPH_API_VERSION", "v21.0").strip()
     if not re.fullmatch(r"v[0-9]{1,3}\.[0-9]{1,2}", versao):
         raise HTTPException(503, "Confira a versão da Graph API nas variáveis do backend.")
     return versao
@@ -89,12 +171,26 @@ def _config_publica():
 
 
 @router.get("/config")
-def obter_config_whatsapp():
-    return _config_publica()
+def obter_config_whatsapp(usuario: Usuario = Depends(exigir_sessao)):
+    if usuario.papel != "empresa":
+        return _config_publica()
+    conexao = conexao_empresa(usuario.id)
+    cfg = carregar_config_meta()
+    return {
+        "sucesso": True, "incorporado": True,
+        "disponivel": parametros_incorporado() is not None,
+        "conectado": bool(cfg["access_token"]),
+        "vinculado": conexao is not None,
+        "telefone": conexao.telefone if conexao else "",
+        "nome_verificado": conexao.nome_verificado if conexao else "",
+        "expira_em": conexao.expira_em if conexao else None,
+    }
 
 
 @router.post("/config")
 def salvar_config_whatsapp(req: ConfigWhatsAppRequest, usuario: Usuario = Depends(exigir_sessao)):
+    if usuario.papel == "empresa":
+        raise HTTPException(403, "Conecte seu WhatsApp pelo Cadastro incorporado em Ajustes.")
     if usuario.papel != "admin" and not chat_store.conta_whatsapp.get():
         raise HTTPException(403, "Crie uma conta individual para configurar seu WhatsApp.")
     valores = {campo: getattr(req, campo) for campo in CAMPOS if getattr(req, campo) is not None}
@@ -227,6 +323,8 @@ def testar_config_whatsapp(usuario: Usuario = Depends(exigir_sessao)):
 
 @router.post("/config/ativar-recebimento")
 def ativar_recebimento_whatsapp(usuario: Usuario = Depends(exigir_sessao)):
+    if usuario.papel == "empresa":
+        raise HTTPException(403, "A conexão da empresa é gerenciada pelo Cadastro incorporado.")
     if usuario.papel != "admin" and not chat_store.conta_whatsapp.get():
         raise HTTPException(403, "Use uma conta individual para ativar seu WhatsApp.")
     limitar("meta-config-ativar:" + _preferencia(), 5, 900)

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Conectar WhatsApp Business · NWL Tech CRM</title>
+    <link rel="stylesheet" href="/css/login.css">
+    <link rel="stylesheet" href="/css/conexao.css">
+    <script src="/js/conta.js" defer></script>
+    <script src="/js/whatsapp-conectar.js" defer></script>
+</head>
+<body>
+    <main class="acesso acesso-etapa">
+        <section class="acesso-painel" aria-labelledby="conexao-titulo">
+            <div class="marca"><span class="marca-simbolo" aria-hidden="true"></span><span>NWL <strong>TECH</strong></span></div>
+            <div class="acesso-cabecalho">
+                <h1 id="conexao-titulo">Conectar WhatsApp Business</h1>
+                <p>Autorize na Meta o número da sua empresa que já está no WhatsApp Business. Na janela da Meta, confirme a conexão com o aplicativo e clique em Concluir.</p>
+            </div>
+            <button type="button" id="continuar-meta" class="acesso-continuar" disabled>Continuar com a Meta</button>
+            <form class="acesso-formulario" id="escolher-numero" method="post" hidden>
+                <label for="numeros-meta">Qual número sua empresa vai usar no CRM?</label>
+                <select id="numeros-meta" required></select>
+                <button type="submit" class="acesso-continuar">Conectar número</button>
+            </form>
+            <p id="conexao-status" class="acesso-retorno" role="status">Preparando a conexão…</p>
+            <a href="/#ajustes" class="acesso-link acesso-voltar">Voltar a Ajustes</a>
+        </section>
+    </main>
+</body>
+</html>

@@ -3,17 +3,19 @@ import json
 import os
 import re
 import time
+from typing import Literal
 from urllib.parse import urlsplit
 
 import requests
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import BigInteger, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 import chat_store
-from autenticacao import exigir_sessao, selecionar_conta, limitar, Usuario
+from autenticacao import exigir_admin, exigir_sessao, selecionar_conta, limitar, Usuario
 from database import BASE_DIR, modo_revisao
 from segredos import chave_credenciais
 
@@ -78,9 +80,8 @@ def conexao_empresa(conta_id: str):
         return db.get(ConexaoMeta, conta_id)
 
 
-def _config_empresa(conta_id: str):
+def _config_empresa(conexao: ConexaoMeta | None):
     cfg = dict.fromkeys(CAMPOS, "")
-    conexao = conexao_empresa(conta_id)
     if not conexao or not conexao.token_cifrado:
         return cfg
     cfg.update(phone_number_id=conexao.phone_number_id, waba_id=conexao.waba_id)
@@ -93,6 +94,50 @@ def _config_empresa(conta_id: str):
     cfg["app_secret"] = os.getenv("WHATSAPP_EMBEDDED_APP_SECRET", "").strip()
     cfg["verify_token"] = token_verificacao_empresas()
     return cfg
+
+
+CanalAtendimento = Literal["manual", "incorporado"]
+
+
+def pode_conectar_whatsapp(usuario: Usuario) -> bool:
+    return usuario.papel in {"admin", "empresa"} and not modo_revisao()
+
+
+def _chave_canal(conta_id: str) -> str:
+    return f"whatsapp_canal_atendimento:{conta_id}"
+
+
+def _canal_admin(conta_id: str, conexao: ConexaoMeta | None) -> CanalAtendimento:
+    if not conexao or not conexao.token_cifrado:
+        return "manual"
+    preferencia = chat_store.ler_preferencia(_chave_canal(conta_id))
+    return "manual" if preferencia.get("canal") == "manual" else "incorporado"
+
+
+def _canal_atual_admin(conta_id: str) -> CanalAtendimento:
+    return _canal_admin(conta_id, conexao_empresa(conta_id))
+
+
+async def selecionar_canal_atendimento(
+    request: Request, usuario: Usuario = Depends(exigir_sessao), _conta=Depends(selecionar_conta),
+):
+    if usuario.papel != "admin" or modo_revisao():
+        yield
+        return
+    ativo = await run_in_threadpool(_canal_atual_admin, usuario.id)
+    esperado = request.headers.get("x-crm-canal-whatsapp")
+    consulta = request.method in {"GET", "HEAD", "OPTIONS"}
+    if (esperado is not None and esperado != ativo) or (ativo == "incorporado" and not consulta and not esperado):
+        raise HTTPException(409, "O canal do WhatsApp mudou. Atualize a página antes de continuar.")
+    escopo = chat_store.conta_whatsapp.set(usuario.id if ativo == "incorporado" else None)
+    try:
+        yield
+    finally:
+        chat_store.conta_whatsapp.reset(escopo)
+
+
+class ConfigCanal(BaseModel):
+    canal: CanalAtendimento
 
 
 class ConfigWhatsAppRequest(BaseModel):
@@ -128,7 +173,7 @@ def _config_local():
 def carregar_config_meta():
     conta = chat_store.conta_whatsapp.get()
     if conta and not modo_revisao():
-        return _config_empresa(conta)
+        return _config_empresa(conexao_empresa(conta))
     dados = {**_config_local(), **chat_store.ler_preferencia(_preferencia())}
     config = {}
     for campo in CAMPOS:
@@ -170,21 +215,41 @@ def _config_publica():
     }
 
 
-@router.get("/config")
-def obter_config_whatsapp(usuario: Usuario = Depends(exigir_sessao)):
-    if usuario.papel != "empresa":
-        return _config_publica()
-    conexao = conexao_empresa(usuario.id)
-    cfg = carregar_config_meta()
+def _status_incorporado(conexao: ConexaoMeta | None):
     return {
-        "sucesso": True, "incorporado": True,
         "disponivel": parametros_incorporado() is not None,
-        "conectado": bool(cfg["access_token"]),
+        "conectado": bool(_config_empresa(conexao)["access_token"]),
         "vinculado": conexao is not None,
+        "autorizado": bool(conexao and conexao.token_cifrado),
         "telefone": conexao.telefone if conexao else "",
         "nome_verificado": conexao.nome_verificado if conexao else "",
         "expira_em": conexao.expira_em if conexao else None,
     }
+
+
+@router.get("/config")
+def obter_config_whatsapp(usuario: Usuario = Depends(exigir_sessao)):
+    if not pode_conectar_whatsapp(usuario):
+        return _config_publica()
+    conexao = conexao_empresa(usuario.id)
+    status = _status_incorporado(conexao)
+    if usuario.papel == "empresa":
+        return {"sucesso": True, "incorporado": True, **status}
+    return {
+        **_config_publica(), "coexistencia": status,
+        "canal_ativo": _canal_admin(usuario.id, conexao),
+    }
+
+
+@router.post("/config/canal")
+def escolher_canal_admin(req: ConfigCanal, usuario: Usuario = Depends(exigir_admin)):
+    if modo_revisao():
+        raise HTTPException(403, "A troca de canal é feita na administração de produção.")
+    conexao = conexao_empresa(usuario.id)
+    if req.canal == "incorporado" and (not conexao or not conexao.token_cifrado):
+        raise HTTPException(409, "Conecte um número pelo Cadastro incorporado em Ajustes.")
+    chat_store.salvar_preferencia(_chave_canal(usuario.id), {"canal": req.canal})
+    return {"canal_ativo": req.canal}
 
 
 @router.post("/config")

@@ -76,3 +76,10 @@
     text-decoration: none;
 }
 .ajustes-link-acao:focus-visible { outline: 2px solid var(--accent-green); outline-offset: 3px; }
+
+.ajustes-titulo-manual {
+    margin: 18px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-color);
+    font-size: .92rem;
+}

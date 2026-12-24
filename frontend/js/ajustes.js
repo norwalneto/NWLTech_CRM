@@ -11,13 +11,13 @@ async function carregarConfiguracoesMetaSalvas() {
     try {
         const dados = await apiCRM("/api/whatsapp/config");
         mostrarFeedback("meta-config-feedback");
-        const incorporado = dados.incorporado === true;
-        document.getElementById("meta-config-empresa").hidden = !incorporado;
-        document.getElementById("meta-config-manual").hidden = incorporado;
-        if (incorporado) {
-            atualizarConexaoEmpresa(dados);
-            return;
-        }
+        const empresa = dados.incorporado === true;
+        const coexistencia = empresa ? dados : dados.coexistencia;
+        document.getElementById("meta-config-empresa").hidden = !coexistencia;
+        document.getElementById("meta-config-manual").hidden = empresa;
+        document.getElementById("meta-config-manual-titulo").hidden = !dados.coexistencia;
+        if (coexistencia) atualizarConexaoEmpresa(coexistencia, dados.canal_ativo);
+        if (empresa) return;
         document.getElementById("config-webhook-url").value = new URL(urlCRM(dados.webhook), location.origin).href;
         document.querySelector('[data-action="copiar-webhook"]').disabled = false;
         document.getElementById("credenciais-meta").hidden = contaCRM.compartilhada;
@@ -31,9 +31,11 @@ async function carregarConfiguracoesMetaSalvas() {
         }
         const basicos = dados.configurados.phone_number_id && dados.configurados.waba_id && dados.configurados.access_token;
         const webhook = dados.configurados.verify_token && dados.configurados.app_secret;
-        const estado = document.getElementById("meta-config-estado");
-        estado.textContent = basicos && webhook ? "Campos preenchidos" : "Configuração pendente";
-        estado.dataset.pronto = String(basicos && webhook);
+        if (!coexistencia) {
+            const estado = document.getElementById("meta-config-estado");
+            estado.textContent = basicos && webhook ? "Campos preenchidos" : "Configuração pendente";
+            estado.dataset.pronto = String(basicos && webhook);
+        }
         document.getElementById("meta-testar").disabled = !basicos;
         const ativar = document.getElementById("meta-ativar");
         ativar.hidden = contaCRM.compartilhada;
@@ -43,7 +45,7 @@ async function carregarConfiguracoesMetaSalvas() {
     }
 }
 
-function atualizarConexaoEmpresa(dados) {
+function atualizarConexaoEmpresa(dados, canalAtivo) {
     const estado = document.getElementById("meta-config-estado");
     estado.textContent = dados.conectado ? "Coexistência conectada" : dados.vinculado ? "Reconexão necessária" : "Aguardando conexão";
     estado.dataset.pronto = String(dados.conectado);
@@ -55,6 +57,32 @@ function atualizarConexaoEmpresa(dados) {
     conectar.textContent = dados.vinculado ? "Reconectar WhatsApp" : "Conectar WhatsApp";
     document.getElementById("meta-disponibilidade").hidden = dados.disponivel;
     document.getElementById("meta-conectar-indisponivel").hidden = dados.disponivel;
+    const atual = document.getElementById("meta-canal-atual");
+    const trocar = document.getElementById("meta-trocar-canal");
+    const administraCanal = Boolean(canalAtivo && dados.autorizado);
+    atual.hidden = !administraCanal;
+    trocar.hidden = !administraCanal;
+    if (administraCanal) {
+        const usaCoexistencia = canalAtivo === "incorporado";
+        atual.textContent = usaCoexistencia
+            ? "Atendimento pelo número conectado."
+            : "Atendimento pelo canal manual.";
+        trocar.textContent = usaCoexistencia ? "Usar canal manual" : "Usar número conectado";
+        trocar.dataset.canal = usaCoexistencia ? "manual" : "incorporado";
+    }
+}
+
+async function trocarCanalMeta(botao) {
+    if (botao.disabled || !botao.dataset.canal) return;
+    botao.disabled = true;
+    try {
+        await apiCRM("/api/whatsapp/config/canal", jsonCRM("POST", { canal: botao.dataset.canal }));
+        history.replaceState(null, "", "/#ajustes");
+        location.reload();
+    } catch (erro) {
+        mostrarFeedback("meta-config-feedback", erro.message, "erro");
+        botao.disabled = false;
+    }
 }
 
 async function convidarEmpresa(form) {

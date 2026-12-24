@@ -9,12 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 import chat_store
-from autenticacao import RevisorId, selecionar_conta
+from autenticacao import RevisorId
 from database import modo_revisao
 from segredos import cofre_ia
-from whatsapp_config import segredo_webhook
+from whatsapp_config import segredo_webhook, selecionar_canal_atendimento
 
-router = APIRouter(prefix="/api/ia", dependencies=[Depends(selecionar_conta)])
+router = APIRouter(prefix="/api/ia", dependencies=[Depends(selecionar_canal_atendimento)])
 logger = logging.getLogger(__name__)
 CHAVE_CONFIG = "openai_atendimento"
 PADRAO_MODELO = "gpt-5-mini"
@@ -101,7 +101,8 @@ def ler_config(revisor_id: RevisorId):
 def atualizar_config(req: AtualizarIA, revisor_id: RevisorId):
     if req.automatica and modo_revisao() and not chat_store.conta_whatsapp.get():
         raise HTTPException(403, "Use a simulação de atendimento na demonstração.")
-    anterior, _, _ = carregar_config(revisor_id)
+    conta_id = revisor_id or chat_store.conta_whatsapp.get()
+    anterior, _, _ = carregar_config(conta_id)
     valor = req.model_dump(exclude={"chave_api", "remover_chave"})
     chave_cifrada = anterior.get("chave_cifrada", "")
     if req.remover_chave:
@@ -117,13 +118,13 @@ def atualizar_config(req: AtualizarIA, revisor_id: RevisorId):
 
     if req.automatica and not segredo_webhook():
         raise HTTPException(409, "Configure o App Secret da Meta para identificar os webhooks da Meta.")
-    chave_global = not revisor_id and not modo_revisao() and os.getenv("OPENAI_API_KEY", "").strip()
+    chave_global = not conta_id and not modo_revisao() and os.getenv("OPENAI_API_KEY", "").strip()
     if req.automatica and not (chave_cifrada or chave_global):
         raise HTTPException(409, "Cadastre a chave da OpenAI antes de ativar as respostas automáticas.")
 
     valor["chave_cifrada"] = chave_cifrada
-    chat_store.salvar_preferencia(_chave_preferencia(revisor_id), valor)
-    return config_publica(revisor_id)
+    chat_store.salvar_preferencia(_chave_preferencia(conta_id), valor)
+    return config_publica(conta_id)
 
 
 def sugerir_resposta(cfg: dict, chave: str, mensagens: list[dict]):

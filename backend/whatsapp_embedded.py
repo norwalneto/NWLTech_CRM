@@ -1,4 +1,4 @@
-"""Cadastro incorporado da Meta para uma conta empresarial autenticada."""
+"""Cadastro incorporado da Meta para a administração e contas empresariais."""
 import json
 import logging
 import os
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 import autenticacao as auth
 import chat_store
 from segredos import chave_credenciais
-from whatsapp_config import ConexaoMeta, ID_META, carregar_config_meta, graph_versao, parametros_incorporado
+from whatsapp_config import (
+    ConexaoMeta, ID_META, carregar_config_meta, graph_versao, parametros_incorporado, pode_conectar_whatsapp,
+)
 
 router = APIRouter(prefix="/api/whatsapp/incorporado")
 logger = logging.getLogger(__name__)
@@ -48,9 +50,9 @@ class SelecionarNumero(BaseModel):
     phone_number_id: str = Field(pattern=ID_META)
 
 
-def conta_empresa(usuario: Annotated[auth.Usuario, Depends(auth.exigir_sessao)]):
-    if usuario.papel != "empresa":
-        raise HTTPException(403, "Abra uma conta de empresa no CRM para conectar seu WhatsApp.")
+def titular_do_canal(usuario: Annotated[auth.Usuario, Depends(auth.exigir_sessao)]):
+    if not pode_conectar_whatsapp(usuario):
+        raise HTTPException(403, "Entre no CRM de produção para conectar seu WhatsApp.")
     return usuario
 
 
@@ -89,7 +91,7 @@ def _consumir_tentativa(request: Request, conta_id: str, tentativa: SecretStr, *
 
 
 @router.post("/iniciar")
-def iniciar(request: Request, usuario: Annotated[auth.Usuario, Depends(conta_empresa)]):
+def iniciar(request: Request, usuario: Annotated[auth.Usuario, Depends(titular_do_canal)]):
     cfg = _parametros()
     auth.limitar("meta-incorporado-iniciar:" + usuario.id, 12, 900)
     return {
@@ -235,7 +237,7 @@ def _ativar(cfg, conta_id, waba_id, numero, token, expira_em, chave):
 
 
 @router.post("/concluir")
-def concluir(req: DadosAutorizacao, request: Request, usuario: Annotated[auth.Usuario, Depends(conta_empresa)]):
+def concluir(req: DadosAutorizacao, request: Request, usuario: Annotated[auth.Usuario, Depends(titular_do_canal)]):
     cfg = _parametros()
     auth.limitar("meta-incorporado-concluir:" + usuario.id, 12, 900)
     chave, _ = _consumir_tentativa(request, usuario.id, req.tentativa)
@@ -256,7 +258,7 @@ def concluir(req: DadosAutorizacao, request: Request, usuario: Annotated[auth.Us
 
 
 @router.post("/selecionar-numero")
-def selecionar_numero(req: SelecionarNumero, request: Request, usuario: Annotated[auth.Usuario, Depends(conta_empresa)]):
+def selecionar_numero(req: SelecionarNumero, request: Request, usuario: Annotated[auth.Usuario, Depends(titular_do_canal)]):
     cfg = _parametros()
     auth.limitar("meta-incorporado-concluir:" + usuario.id, 12, 900)
     chave, cifrada = _consumir_tentativa(request, usuario.id, req.tentativa, selecao=True)

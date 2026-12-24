@@ -15,13 +15,14 @@ from sqlalchemy import select
 
 import atendimento_ia
 import chat_store
-from autenticacao import selecionar_conta, limitar, usuario_ativo, Usuario, ID_REVISOR_DEMONSTRACAO
+from autenticacao import ID_ADMIN, ID_REVISOR_DEMONSTRACAO, Usuario, limitar, usuario_ativo
 from database import modo_revisao, listar_leads
 from whatsapp_config import (
-    ConexaoMeta, WEBHOOK_EMPRESAS, carregar_config_meta, graph_versao, segredo_webhook, token_verificacao_empresas,
+    ConexaoMeta, WEBHOOK_EMPRESAS, carregar_config_meta, graph_versao, segredo_webhook,
+    selecionar_canal_atendimento, token_verificacao_empresas,
 )
 
-router = APIRouter(dependencies=[Depends(selecionar_conta)])
+router = APIRouter(dependencies=[Depends(selecionar_canal_atendimento)])
 webhook_router = APIRouter()
 logger = logging.getLogger(__name__)
 TIPOS_RECEBIDOS = {
@@ -122,7 +123,8 @@ def _telefone_para_envio(telefone, informado):
         return informado
     if _canal_compartilhado():
         return alternativo if alternativo in destinatarios_revisao() else telefone
-    for lead in listar_leads(revisor_id=chat_store.conta_whatsapp.get()):
+    conta = chat_store.conta_whatsapp.get()
+    for lead in listar_leads(revisor_id=None if conta == ID_ADMIN and not modo_revisao() else conta):
         numero = lead.get("telefone") or ""
         if not numero:
             link = re.match(r"^https?://wa\.me/(\d+)(?:[/?#]|$)", lead.get("whatsapp_link") or "", re.I)
@@ -138,6 +140,8 @@ def _enviar(destino: DestinoWhatsApp, conteudo: dict, texto: str):
         raise HTTPException(400, "Configure o token e o ID do número do WhatsApp no backend.")
 
     conversa = chat_store.obter_conversa(destino.conversa_id) if destino.conversa_id else None
+    if destino.conversa_id and conversa is None:
+        raise HTTPException(404, "Conversa não encontrada neste canal do WhatsApp.")
     informado = chat_store.telefone_internacional(destino.telefone)
     telefone = _telefone_para_envio((conversa or {}).get("telefone") or informado, informado)
     bsuid = (conversa or {}).get("bsuid", "")
@@ -329,7 +333,8 @@ def _processar_payload_empresas(payload: dict):
         return []
     with chat_store.sessoes()() as db:
         query = select(ConexaoMeta).join(Usuario).where(
-            Usuario.papel == "empresa", ConexaoMeta.phone_number_id.in_({evento[1] for evento in eventos}),
+            Usuario.papel.in_(("admin", "empresa")),
+            ConexaoMeta.phone_number_id.in_({evento[1] for evento in eventos}),
         )
         contas = {(canal.waba_id, canal.phone_number_id): canal.conta_id for canal in db.scalars(query)}
     respostas = []

@@ -27,6 +27,7 @@ COOKIE = "__Host-nwl_session"
 COOKIE_LOCAL = "nwl_local_session"
 COOKIE_DEMONSTRACAO = "__Host-nwl_demo_session"
 COOKIE_DEMONSTRACAO_LOCAL = "nwl_local_demo_session"
+ID_ADMIN = "admin"
 ID_REVISOR_DEMONSTRACAO = "revisor-meta"
 USUARIO_DEMONSTRACAO = "admin"
 DURACAO_SESSAO = 12 * 60 * 60
@@ -146,7 +147,7 @@ def conta_publica(usuario: Usuario):
 
 def administrador_configurado() -> bool:
     with chat_store.sessoes()() as db:
-        return db.get(Usuario, "admin") is not None
+        return db.get(Usuario, ID_ADMIN) is not None
 
 
 def inicializar_admin():
@@ -165,10 +166,10 @@ def inicializar_admin():
     email = email_normalizado(TypeAdapter(EmailStr).validate_python(email))
     try:
         with chat_store.sessoes().begin() as db:
-            db.add(Usuario(id="admin", email=email, senha_hash=senha_hash, papel="admin"))
+            db.add(Usuario(id=ID_ADMIN, email=email, senha_hash=senha_hash, papel="admin"))
     except IntegrityError:
         with chat_store.sessoes()() as db:
-            if db.get(Usuario, "admin") is None:
+            if db.get(Usuario, ID_ADMIN) is None:
                 raise
 
 

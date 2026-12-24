@@ -1,6 +1,8 @@
 # Cadastro incorporado do WhatsApp para empresas
 
-No CRM, a administração gera o link em **Ajustes → Sua conta → Convidar empresa**. A pessoa convidada tem 48 horas para definir a senha e depois entra com o e-mail escolhido no convite. Na conta empresarial, abre **Ajustes → WhatsApp Business → Conectar WhatsApp** e autoriza o número que já usa no WhatsApp Business.
+Na conta administrativa, abra **Ajustes → WhatsApp Business → Conectar WhatsApp** para vincular seu próprio número. Após a primeira conexão, o atendimento passa ao número conectado. A opção **Usar canal manual** volta ao atendimento anterior. Cada canal mantém suas conversas e configurações de IA separadas.
+
+Para cadastrar outra empresa, a administração gera o link em **Ajustes → Sua conta → Convidar empresa**. A pessoa convidada tem 48 horas para definir a senha. Depois de entrar com o e-mail do convite, abre **Ajustes → WhatsApp Business → Conectar WhatsApp** e autoriza seu número.
 
 O vínculo usa o identificador da conta empresarial no CRM e os IDs de WABA e telefone confirmados na Graph API. Cada empresa usa seu próprio token de integração. Um WABA e um telefone só podem pertencer a uma conta empresarial no CRM. Esta versão permite reconectar o mesmo número e armazena mensagens novas, inclusive as enviadas pelo celular. Conversas anteriores do celular dependem de uma futura importação de histórico.
 

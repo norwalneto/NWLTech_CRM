@@ -1,9 +1,15 @@
 let contaCRM = null;
+let canalWhatsAppCRM = "";
 let LEADS_CACHE = [];
 let clienteSelecionadoId = "";
 const clientesViewport = window.matchMedia("(max-width: 767px)");
 
 async function apiCRM(caminho, opcoes) {
+    if (canalWhatsAppCRM && (caminho.startsWith("/api/whatsapp/") || caminho.startsWith("/api/ia/"))) {
+        const headers = new Headers(opcoes?.headers);
+        headers.set("X-CRM-Canal-WhatsApp", canalWhatsAppCRM);
+        opcoes = { ...opcoes, headers };
+    }
     try {
         return await chamarCRM(caminho, opcoes);
     } catch (erro) {
@@ -599,6 +605,7 @@ function vincularAcoesCRM() {
         "copiar-convite": () => copiarConvite(),
         "testar-meta": botao => testarConfiguracoesMeta(botao),
         "ativar-meta": botao => ativarRecebimentoMeta(botao),
+        "trocar-canal-meta": trocarCanalMeta,
         sair: botao => sairCRM(botao),
     };
     const formularios = {
@@ -669,6 +676,13 @@ async function iniciarCRM() {
         document.getElementById("conta-senha-confirmacao").minLength = 8;
         document.getElementById("conta-senha-ajuda").textContent =
             "Escolha pelo menos 8 caracteres. Você vai entrar de novo depois de salvar.";
+    }
+    if (admin && !paginaDemonstracao) {
+        try {
+            canalWhatsAppCRM = (await apiCRM("/api/whatsapp/config")).canal_ativo || "";
+        } catch (erro) {
+            if (erro.status === 401) return;
+        }
     }
     raiz.hidden = false;
     try {

@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/atendimento.css?v=20261223-11">
     <link rel="stylesheet" href="/css/vidro.css">
     <link rel="stylesheet" href="/css/painel.css?v=20261223-5">
-    <link rel="stylesheet" href="/css/ajustes.css?v=20261224-1">
+    <link rel="stylesheet" href="/css/ajustes.css?v=20261224-2">
     <link rel="stylesheet" href="/css/icones.css">
     <link rel="stylesheet" href="/css/legal.css">
 </head>
@@ -525,10 +525,15 @@
                         <div class="ajustes-empresa" id="meta-config-empresa" hidden>
                             <p id="meta-numero-empresa" class="desc-sm"></p>
                             <p id="meta-disponibilidade" class="desc-sm" hidden>A conexão da Meta está aguardando ativação pela NWL Tech.</p>
-                            <a href="/whatsapp/conectar" id="meta-conectar" class="inbox-primary ajustes-link-acao" hidden>Conectar WhatsApp</a>
-                            <button type="button" id="meta-conectar-indisponivel" class="inbox-primary" disabled hidden>Conectar WhatsApp</button>
+                            <p id="meta-canal-atual" class="desc-sm" hidden></p>
+                            <div class="ajustes-acoes">
+                                <a href="/whatsapp/conectar" id="meta-conectar" class="inbox-primary ajustes-link-acao" hidden>Conectar WhatsApp</a>
+                                <button type="button" id="meta-conectar-indisponivel" class="inbox-primary" disabled hidden>Conectar WhatsApp</button>
+                                <button type="button" id="meta-trocar-canal" class="inbox-secondary" data-action="trocar-canal-meta" hidden></button>
+                            </div>
                         </div>
                         <div id="meta-config-manual" hidden>
+                            <h4 id="meta-config-manual-titulo" class="ajustes-titulo-manual" hidden>Configuração manual</h4>
                             <div class="input-group">
                                 <label for="config-webhook-url">URL de retorno da Meta (webhook)</label>
                                 <div class="ajustes-copiar">
@@ -767,9 +772,9 @@
     </div>
     <noscript><p>Ative o JavaScript para acessar o CRM.</p></noscript>
     <script src="/js/conta.js?v=20261223-7" defer></script>
-    <script src="/js/app.js?v=20261224-1" defer></script>
+    <script src="/js/app.js?v=20261224-2" defer></script>
     <script src="/js/whatsapp.js?v=20261223-11" defer></script>
     <script src="/js/atendimento-ia.js?v=20261223-9" defer></script>
-    <script src="/js/ajustes.js?v=20261224-1" defer></script>
+    <script src="/js/ajustes.js?v=20261224-2" defer></script>
 </body>
 </html>

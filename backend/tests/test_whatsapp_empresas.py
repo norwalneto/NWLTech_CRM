@@ -25,11 +25,14 @@ WABA_B, PHONE_B = "110002", "220002"
 WABA_NAO_COEXISTENTE, PHONE_NAO_COEXISTENTE = "110007", "220007"
 WABA_LEGADA, PHONE_LEGADA = "110009", "220009"
 WABA_MULTI, PHONE_MULTI_A, PHONE_MULTI_B = "110012", "220012", "220013"
+WABA_ADMIN, PHONE_ADMIN = "110018", "220018"
+APP_SECRET_MANUAL = "segredo-simulado-do-canal-manual"
 AUTORIZACOES = {
     "codigo-de-teste-empresa-a": (WABA_A, PHONE_A, "token-simulado-empresa-a"),
     "codigo-de-teste-empresa-b": (WABA_B, PHONE_B, "token-simulado-empresa-b"),
     "codigo-de-teste-sem-coexistencia": (WABA_NAO_COEXISTENTE, PHONE_NAO_COEXISTENTE, "token-simulado-sem-coexistencia"),
     "codigo-de-teste-multiplos": (WABA_MULTI, PHONE_MULTI_A, "token-simulado-multi"),
+    "codigo-de-teste-admin": (WABA_ADMIN, PHONE_ADMIN, "token-simulado-admin-incorporado"),
     "codigo-de-teste-legado": (WABA_LEGADA, PHONE_LEGADA, "token-simulado-legado"),
 }
 ENDPOINT = "/api/whatsapp/incorporado"
@@ -46,19 +49,18 @@ def token_meta(token):
 
 
 class CadastroIncorporadoEmpresasTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
+    def setUp(self):
         stack = ExitStack()
-        cls.addClassCleanup(stack.close)
-        cls.admin, cls.store, cls.app = preparar_teste(stack, {
+        self.addCleanup(stack.close)
+        self.admin, self.store, self.app = preparar_teste(stack, {
             "WHATSAPP_EMBEDDED_APP_ID": APP_ID, "WHATSAPP_EMBEDDED_CONFIG_ID": CONFIG_ID,
             "WHATSAPP_EMBEDDED_APP_SECRET": APP_SECRET, "WHATSAPP_EMBEDDED_VERIFY_TOKEN": VERIFY_TOKEN,
             "WHATSAPP_WABA_ID": WABA_LEGADA, "WHATSAPP_PHONE_NUMBER_ID": PHONE_LEGADA,
-            "WHATSAPP_ACCESS_TOKEN": "token-global-ficticio",
+            "WHATSAPP_ACCESS_TOKEN": "token-global-ficticio", "WHATSAPP_APP_SECRET": APP_SECRET_MANUAL,
             "OPENAI_API_KEY": "chave-administrativa-ficticia",
         })
-        cls.admin.headers.update(MUTACAO)
-        login = cls.admin.post("/api/auth/login", json={"email": EMAIL_ADMIN, "senha": SENHA_ADMIN})
+        self.admin.headers.update(MUTACAO)
+        login = self.admin.post("/api/auth/login", json={"email": EMAIL_ADMIN, "senha": SENHA_ADMIN})
         if login.status_code != 200:
             raise AssertionError(login.text)
 
@@ -131,13 +133,63 @@ class CadastroIncorporadoEmpresasTests(unittest.TestCase):
         assinatura = hmac.digest(APP_SECRET.encode(), corpo, "sha256").hex() if assinatura_valida else "invalida"
         return self.admin.post(WEBHOOK, content=corpo, headers={"X-Hub-Signature-256": "sha256=" + assinatura})
 
+    def test_admin_conecta_com_o_mesmo_login_e_preserva_os_dois_canais(self):
+        configuracao = self.admin.get("/api/whatsapp/config").json()
+        self.assertTrue(configuracao["coexistencia"]["disponivel"])
+        self.assertEqual(configuracao["canal_ativo"], "manual")
+        self.assertEqual(configuracao["phone_number_id"], PHONE_LEGADA)
+        sem_conexao = self.admin.post("/api/whatsapp/config/canal", json={"canal": "incorporado"})
+        self.assertEqual(sem_conexao.status_code, 409, sem_conexao.text)
+        corpo = json.dumps({"entry": [self._payload(WABA_LEGADA, PHONE_LEGADA, "Atendimento manual", "wamid.manual")]}).encode()
+        assinatura = hmac.digest(APP_SECRET_MANUAL.encode(), corpo, "sha256").hex()
+        recebido = self.admin.post("/webhook", content=corpo, headers={"X-Hub-Signature-256": "sha256=" + assinatura})
+        self.assertEqual(recebido.status_code, 200, recebido.text)
+
+        with patch("whatsapp_embedded.requests.request", side_effect=self._meta):
+            cadastro = self.admin.post(ENDPOINT + "/concluir", json={
+                "tentativa": self._tentativa(self.admin), "codigo": "codigo-de-teste-admin",
+                "waba_id": WABA_ADMIN, "phone_number_id": PHONE_ADMIN,
+            })
+        self.assertEqual(cadastro.status_code, 200, cadastro.text)
+        configuracao = self.admin.get("/api/whatsapp/config").json()
+        self.assertEqual(configuracao["canal_ativo"], "incorporado")
+        self.assertTrue(configuracao["coexistencia"]["conectado"])
+        self.assertEqual(configuracao["phone_number_id"], PHONE_LEGADA)
+
+        entrada_admin = self._payload(WABA_ADMIN, PHONE_ADMIN, "Atendimento pela Meta", "wamid.admin")
+        self.assertEqual(self._entregar([entrada_admin]).status_code, 200)
+        novas = self.admin.get("/api/whatsapp/conversas").json()["conversas"]
+        self.assertEqual([c["ultima_mensagem"] for c in novas], ["Atendimento pela Meta"])
+        antigo = {"X-CRM-Canal-WhatsApp": "manual"}
+        envio_atrasado = self.admin.post("/api/whatsapp/enviar", headers=antigo, json={
+            "telefone": "+" + CLIENTE, "mensagem": "Oi",
+        })
+        self.assertEqual(envio_atrasado.status_code, 409, envio_atrasado.text)
+
+        aba_atual = {"X-CRM-Canal-WhatsApp": "incorporado"}
+        with patch("whatsapp.requests.post", return_value=resposta({"messages": [{"id": "wamid.admin.envio"}]})) as meta:
+            envio = self.admin.post("/api/whatsapp/enviar", headers=aba_atual, json={
+                "conversa_id": novas[0]["id"], "mensagem": "Recebido pela Meta",
+            })
+            self.assertEqual(envio.status_code, 200, envio.text)
+            self.assertTrue(meta.call_args.args[0].endswith(f"/{PHONE_ADMIN}/messages"))
+            self.assertEqual(meta.call_args.kwargs["headers"]["Authorization"], "Bearer token-simulado-admin-incorporado")
+
+        retorno = self.admin.post("/api/whatsapp/config/canal", json={"canal": "manual"})
+        self.assertEqual(retorno.json(), {"canal_ativo": "manual"})
+        legadas = self.admin.get("/api/whatsapp/conversas").json()["conversas"]
+        self.assertEqual([c["ultima_mensagem"] for c in legadas], ["Atendimento manual"])
+        self.assertEqual(self.admin.get("/api/whatsapp/conversas/" + novas[0]["id"]).status_code, 404)
+        self.assertEqual(self.admin.post("/api/whatsapp/config/canal", json={"canal": "incorporado"}).status_code, 200)
+        self.assertEqual(self.admin.get("/api/whatsapp/conversas").json()["conversas"][0]["id"], novas[0]["id"])
+
     def test_conecta_duas_empresas_e_separa_mensagens_tokens_leads_e_modelos(self):
         empresa_a = self._empresa("empresa-a@example.com")
         empresa_b = self._empresa("empresa-b@example.com")
-        self.assertEqual(self.admin.post(ENDPOINT + "/iniciar").status_code, 403)
         self.assertEqual(empresa_a.post("/api/empresas/convites", json={"email": "outro@example.com"}).status_code, 403)
         self.assertEqual(empresa_a.post("/api/whatsapp/config", json={"phone_number_id": PHONE_LEGADA}).status_code, 403)
         self.assertEqual(empresa_a.post("/api/whatsapp/config/ativar-recebimento").status_code, 403)
+        self.assertEqual(empresa_a.post("/api/whatsapp/config/canal", json={"canal": "manual"}).status_code, 403)
         self.assertFalse(empresa_a.get("/api/ia/config").json()["chave_configurada"])
 
         def dados(tentativa, codigo, waba, phone=None):

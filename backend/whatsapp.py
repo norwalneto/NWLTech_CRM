@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import time
-from typing import Optional
+from typing import Literal, Optional
 
 import requests
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 import atendimento_ia
 import chat_store
-from autenticacao import ID_ADMIN, ID_REVISOR_DEMONSTRACAO, Usuario, limitar, usuario_ativo
+from autenticacao import ID_ADMIN, ID_REVISOR_DEMONSTRACAO, Usuario, exigir_sessao, limitar, usuario_ativo
 from database import modo_revisao, listar_leads
 from whatsapp_config import (
     ConexaoMeta, WEBHOOK_EMPRESAS, carregar_config_meta, graph_versao, segredo_webhook,
@@ -58,6 +58,11 @@ class LeituraRequest(BaseModel):
     mensagem_id: int = Field(gt=0)
 
 
+class ArquivamentoRequest(BaseModel):
+    arquivada: bool
+    motivo: str = Field(default="", max_length=240)
+
+
 def _canal_compartilhado():
     return modo_revisao() and not chat_store.conta_whatsapp.get()
 
@@ -68,8 +73,8 @@ def destinatarios_revisao():
 
 
 @router.get("/api/whatsapp/conversas")
-def listar_conversas_whatsapp(resumo: bool = False):
-    conversas = chat_store.listar_conversas(resumo=resumo)
+def listar_conversas_whatsapp(resumo: bool = False, estado: Literal["ativas", "arquivadas", "todas"] = "ativas"):
+    conversas = chat_store.listar_conversas(resumo=resumo, estado=estado)
     return {"sucesso": True, "total": len(conversas), "conversas": conversas}
 
 
@@ -85,6 +90,13 @@ def detalhar_conversa(conversa_id: str):
 def marcar_lida(conversa_id: str, req: LeituraRequest):
     chat_store.marcar_como_lida(conversa_id, req.mensagem_id)
     return {"sucesso": True}
+
+
+@router.put("/api/whatsapp/conversas/{conversa_id}/arquivamento")
+def alterar_arquivamento(conversa_id: str, req: ArquivamentoRequest, usuario: Usuario = Depends(exigir_sessao)):
+    if not chat_store.definir_arquivamento(conversa_id, req.arquivada, req.motivo.strip(), usuario.id):
+        raise HTTPException(404, "Conversa não encontrada.")
+    return detalhar_conversa(conversa_id)
 
 
 def _post_meta(pedido: dict, cfg: dict):
@@ -355,7 +367,7 @@ def _processar_payload_empresas(payload: dict):
 
 def _dentro_do_atendimento(conversa, mensagem_id):
     return (conversa and conversa["ultimo_id"] == mensagem_id and conversa["janela_24h"]
-            and not conversa["ia_pausada"])
+            and not conversa["ia_pausada"] and not conversa["arquivada"])
 
 
 def _responder_automaticamente(conversa_id, mensagem_id):

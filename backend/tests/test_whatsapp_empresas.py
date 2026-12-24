@@ -271,6 +271,28 @@ class CadastroIncorporadoEmpresasTests(unittest.TestCase):
                 self.assertTrue(meta.call_args.args[0].endswith(f"/{waba_id}/message_templates"))
                 self.assertEqual(meta.call_args.kwargs["headers"]["Authorization"], f"Bearer {token}")
 
+        lista_url = "/api/whatsapp/conversas"
+        arquivo_a = f"{lista_url}/{conv_a['id']}/arquivamento"
+        self.assertEqual(empresa_b.put(arquivo_a, json={"arquivada": True}).status_code, 404)
+        self.assertEqual(empresa_a.put(arquivo_a, json={"arquivada": True}).status_code, 200)
+        self.assertEqual(empresa_b.put(arquivo_a, json={"arquivada": False}).status_code, 404)
+        self.assertEqual(empresa_b.get(lista_url, params={"estado": "arquivadas"}).json()["total"], 0)
+        self.assertEqual(empresa_b.get(lista_url).json()["total"], 1)
+        self.assertEqual(empresa_a.get(lista_url).json()["total"], 0)
+
+        eco = self._payload(WABA_A, PHONE_A, "Enviado no celular", "wamid.arquivo.eco", "smb_message_echoes")
+        nova_b = self._payload(WABA_B, PHONE_B, "Retorno no número B", "wamid.arquivo.b")
+        self.assertEqual(self._entregar([eco, nova_b]).status_code, 200)
+        self.assertEqual(empresa_a.get(lista_url, params={"estado": "arquivadas"}).json()["total"], 1)
+
+        nova_a = self._payload(WABA_A, PHONE_A, "Retorno no número A", "wamid.arquivo.a")
+        self.assertEqual(self._entregar([nova_a]).status_code, 200)
+        ativa, = empresa_a.get(lista_url).json()["conversas"]
+        self.assertEqual(ativa["id"], conv_a["id"])
+        self.assertEqual([m["texto"] for m in ativa["mensagens"]], [
+            "Pedido da empresa A", "Resposta enviada no celular A", "Recebido", "Enviado no celular", "Retorno no número A",
+        ])
+
     def test_recusa_waba_legada_e_numero_sem_coexistencia(self):
         empresa = self._empresa("empresa-c@example.com")
         with patch("whatsapp_embedded.requests.request", side_effect=self._meta) as graph:

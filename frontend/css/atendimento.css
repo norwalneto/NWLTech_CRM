@@ -408,6 +408,61 @@ body:has(.crm-inbox.active) .bottom-nav {
     min-height: 34px;
 }
 
+.inbox-archive-info {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--inbox-border);
+    background: var(--inbox-surface);
+    color: var(--inbox-muted);
+    font-size: .8rem;
+    overflow-wrap: anywhere;
+}
+
+.inbox-archive-info p {
+    margin-top: 3px;
+    white-space: pre-wrap;
+}
+
+.inbox-archive-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(420px, calc(100% - 28px));
+    padding: 18px;
+    border: 1px solid var(--inbox-border);
+    border-radius: 12px;
+    background: var(--inbox-surface);
+    color: #edf0fa;
+}
+
+.inbox-archive-dialog::backdrop {
+    background: rgb(7 10 19 / 70%);
+}
+
+.inbox-archive-dialog form {
+    display: grid;
+    gap: 10px;
+}
+
+.inbox-archive-dialog p {
+    color: var(--inbox-muted);
+    font-size: .86rem;
+    line-height: 1.5;
+}
+
+.inbox-archive-dialog textarea {
+    width: 100%;
+    min-height: 56px;
+    font-size: 1rem;
+    resize: vertical;
+}
+
+.inbox-archive-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
 .inbox-window {
     flex-shrink: 0;
     border-radius: 7px;

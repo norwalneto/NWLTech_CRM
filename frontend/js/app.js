@@ -594,6 +594,8 @@ function vincularAcoesCRM() {
         "fechar-busca-conversa": () => fecharBuscaNovaConversa(),
         "lista-conversas": () => voltarParaListaConversas(),
         "buscar-historico": () => alternarBuscaHistorico(),
+        "alternar-arquivo": alternarArquivoWhatsApp,
+        "cancelar-arquivo": () => document.getElementById("wa-arquivo-dialogo").close(),
         "mostrar-modelos": () => alternarGavetaTemplates(),
         "atualizar-modelos": () => carregarCatalogoModelos(),
         "enviar-modelo": () => enviarTemplateNaConversa(),
@@ -610,6 +612,7 @@ function vincularAcoesCRM() {
     };
     const formularios = {
         "enviar-conversa": () => enviarMensagemConversaAtiva(),
+        "arquivar-conversa": arquivarConversaWhatsApp,
         "enviar-whatsapp": () => enviarMensagemWhatsApp(),
         "salvar-ia": () => salvarAjustesIA(),
         "testar-ia": () => testarAtendimentoIA(),

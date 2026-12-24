@@ -1,0 +1,43 @@
+<a href="#workspace" class="skip-link">Ir para conteúdo</a>
+<div class="app-layout">
+  <aside class="sidebar glass" aria-label="Menu principal">
+    <a class="brand" routerLink="/painel" aria-label="NWL Tech CRM">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span><b>NWL<span>TECH</span></b><small>CRM · WORKSPACE</small></span>
+    </a>
+    <div class="nav-group"><p class="eyebrow">Operação</p>
+      @for(link of links();track link.url){@if(link.group==='workspace'){<a class="nav-link" [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page"><crm-icon [name]="link.icon"/><span>{{link.label}}</span></a>}}
+    </div>
+    <div class="nav-group"><p class="eyebrow">Workspace</p>
+      @for(link of links();track link.url){@if(link.group==='admin'){<a class="nav-link" [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page"><crm-icon [name]="link.icon"/><span>{{link.label}}</span></a>}}
+    </div>
+    <div class="sidebar-foot">
+      <div class="private-note"><crm-icon name="shield"/><span>Ambiente local<small>Dados isolados por empresa</small></span></div>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar glass">
+      <div class="header-context">@if(profile.logoUrl();as logo){<img class="workspace-logo" [src]="logo" alt="" (error)="profile.imageFailed()"/>}@else{<span class="connection-dot"></span>}<span class="workspace-name">{{profile.company()?.nome||'Área de trabalho'}}</span><span class="header-separator">/</span><strong>{{ now | date:'dd/MM/yyyy' }}</strong><span class="backend-status" [class.online]="connection()==='online'" role="status"><i></i>{{connection()==='online'?'Backend confirmado':connection()==='checking'?'Verificando backend':'Backend não confirmado'}}</span></div>
+      <div class="user-area">
+        <a class="mobile-brand" routerLink="/painel" aria-label="NWL Tech CRM">@if(profile.logoUrl();as logo){<img class="workspace-logo" [src]="logo" alt="" (error)="profile.imageFailed()"/>}@else{<span class="brand-symbol"><i></i><i></i><i></i></span>}<b>NWL<span>TECH</span></b></a>
+        <div class="user-text"><strong>{{user()}}</strong><small>{{session.master()?'Conta master':session.account()?.revisao?'Conta de revisão':'Minha empresa'}}</small></div>
+        <div class="avatar">{{initials()}}</div>
+        <button class="icon-button" type="button" aria-label="Sair do CRM" [disabled]="busy()" (click)="logout()"><crm-icon name="logout"/></button>
+      </div>
+    </header>
+    @if(error()){<p class="notice error" role="alert">{{error()}}</p>}
+    <main id="workspace" class="page-content" tabindex="-1"><router-outlet /></main>
+  </div>
+</div>
+<nav class="bottom-navigation glass" aria-label="Menu móvel">
+  @for(link of links().slice(0,4);track link.url){<a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page"><crm-icon [name]="link.icon"/><span>{{link.label==='Visão geral'?'Painel':link.label==='Atendimento'?'Mensagens':link.label}}</span></a>}
+  <button class="mobile-more" type="button" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())"><crm-icon name="more"/><span>Mais</span></button>
+</nav>
+@if(expanded()){<div class="mobile-menu glass" aria-label="Mais opções">
+  @for(link of links().slice(4);track link.url){<a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="expanded.set(false)"><crm-icon [name]="link.icon"/>{{link.label}}</a>}
+  <button type="button" (click)="expanded.set(false)"><crm-icon name="close"/>Fechar menu</button>
+</div>}
+
+
+
+

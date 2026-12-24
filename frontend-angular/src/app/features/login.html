@@ -1,0 +1,26 @@
+<main class="login-layout">
+  <section class="login-story">
+    <div class="brand"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span><b>NWL<span>TECH</span></b><small>CRM · WORKSPACE</small></span></div>
+    <div class="login-copy"><span class="eyebrow green">SUA OPERAÇÃO EM UM SÓ LUGAR</span><h1>Tempo para<br>o que move<br><em>seu negócio.</em></h1><p>Organize relacionamentos, acompanhe oportunidades e encontre a próxima ação com inteligência contextual.</p>
+      <div class="login-pills"><span><crm-icon name="message"/>Atendimento</span><span><crm-icon name="pipeline"/>Pipeline</span><span><crm-icon name="spark"/>Inteligência</span></div>
+    </div>
+    <p class="muted">NWL Tech CRM · versão de desenvolvimento local</p>
+  </section>
+  <section class="login-form glass">
+    <p class="eyebrow">ACESSO AO WORKSPACE</p><h2>Bem-vindo de volta.</h2><p class="muted">Entre com a conta configurada no backend local.</p>
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <label for="login-email">{{allowUsername()?'E-mail ou usuário de teste':'E-mail da conta'}}</label><input id="login-email" [type]="allowUsername()?'text':'email'" [placeholder]="allowUsername()?'E-mail ou usuário':'voce@empresa.com'" autocapitalize="none" [spellcheck]="false" formControlName="email" autocomplete="username" />
+      @if(form.controls.email.touched&&form.controls.email.invalid){<small class="field-error">{{allowUsername()?'Informe um e-mail ou usuário válido.':'Informe um e-mail válido.'}}</small>}
+      <label for="login-password">Senha</label><div class="password-field"><input id="login-password" [type]="showPassword()?'text':'password'" formControlName="senha" autocomplete="current-password" placeholder="Sua senha"/><button type="button" (click)="showPassword.set(!showPassword())" [attr.aria-pressed]="showPassword()">{{showPassword()?'Ocultar':'Mostrar'}}</button></div>
+      @if(form.controls.senha.touched&&form.controls.senha.invalid){<small class="field-error">Informe sua senha.</small>}
+      @if(error()){<p class="notice error" role="alert">{{error()}}</p>}
+      <button class="primary login-submit" type="submit" [disabled]="busy()">{{busy()?'Entrando…':'Entrar no workspace'}}<crm-icon name="arrow"/></button>
+    </form>
+    @if(options()?.recuperacao||options()?.cadastro||options()?.cadastro_demonstracao){<div class="actions">@if(options()?.recuperacao){<a class="text-link" routerLink="/recuperar" [queryParams]="{finalidade:'recuperacao'}">Esqueci minha senha</a>}@if(options()?.cadastro){<a class="text-link" routerLink="/recuperar" [queryParams]="{finalidade:'cadastro'}">Cadastro por e-mail</a>}@if(options()?.cadastro_demonstracao){<a class="text-link" routerLink="/revisao/cadastro">Usuário de teste</a>}</div>}
+    <div class="login-safe"><crm-icon name="shield"/><p>Este ambiente é separado da produção. A sessão é gerenciada pelo backend, sem armazenar senhas no navegador.</p></div>
+  </section>
+</main>
+
+
+
+

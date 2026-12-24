@@ -1,0 +1,54 @@
+<div class="page-intro overview-intro">
+  <div><p class="eyebrow green"><span class="connection-dot"></span> CONTROLE COMERCIAL</p><h1>Visão geral<span class="title-period">.</span></h1><p>O que está acontecendo no seu negócio e onde vale agir agora.</p></div>
+  <div class="actions"><button class="secondary" type="button" (click)="load()" [disabled]="busy()"><crm-icon name="refresh"/>{{busy()?'Atualizando…':'Atualizar'}}</button><a class="primary" routerLink="/clientes" [queryParams]="{novo:'1'}"><crm-icon name="plus"/>Novo lead</a></div>
+</div>
+@if(panelError()){<p class="notice error" role="alert">{{panelError()}}</p>}
+@if(panel();as p){
+  <section class="metrics" aria-label="Indicadores de negócios">
+    <article class="metric panel"><div><span>Leads cadastrados</span><crm-icon name="users"/></div><strong>{{p.total}}</strong><small>Total de oportunidades</small></article>
+    <article class="metric panel"><div><span>Em andamento</span><crm-icon name="pipeline"/></div><strong>{{p.em_andamento}}</strong><small>Negócios ainda abertos</small></article>
+    <article class="metric panel accent-metric"><div><span>Negócios fechados</span><crm-icon name="check"/></div><strong>{{p.fechados}}</strong><small>Marcados como fechados</small></article>
+    <article class="metric panel"><div><span>Taxa de fechamento</span><crm-icon name="chart"/></div><strong>{{formatRate(p.taxa_fechamento)}}</strong><small>Segundo registros do CRM</small></article>
+  </section>
+}@else if(!panelError()){<section class="metrics" aria-busy="true">@for(i of [1,2,3,4];track i){<article class="panel loading-card"><i></i><i></i></article>}</section>}
+<div class="two-column overview-main">
+  <section class="panel section-card">
+    <div class="section-heading"><div><p class="eyebrow">FUNIL COMERCIAL</p><h2>Os negócios, por etapa</h2></div><a class="text-link" routerLink="/pipeline">Abrir pipeline <crm-icon name="arrow"/></a></div>
+    @if(panel();as p){
+      @for(stage of stages;track stage.key){<div class="bar-row"><div><span><i class="status-dot" [class]="stage.color"></i>{{stage.label}}</span><strong>{{p.etapas[stage.key]??0}}</strong></div><div class="bar-track"><i [class]="stage.color" [style.width.%]="percent(p.etapas[stage.key]??0)"></i></div></div>}
+      @if(!p.total){<p class="subtle-hint">Cadastre seu primeiro lead ou receba uma conversa para alimentar o funil.</p>}
+    }@else{<div class="empty-state compact"><crm-icon name="pipeline"/><p>{{panelError()?'Indicadores indisponíveis.':'Carregando os dados do funil…'}}</p></div>}
+  </section>
+  <section class="panel section-card intelligence-panel">
+    <div class="section-heading"><div><p class="eyebrow green">INTELIGÊNCIA CONTEXTUAL</p><h2>Foco de hoje</h2></div><span class="feature-icon"><crm-icon name="spark"/></span></div>
+    <p class="muted small">Prioridades calculadas com os registros disponíveis. Você decide o próximo passo.</p>
+    @if(insightError()){<p class="notice error">{{insightError()}}</p>}
+    @if(insights();as list){
+      @if(list.length){<div class="priority-list">@for(item of list;track $index){<article class="priority-item"><div class="priority-icon"><crm-icon name="spark"/></div><div><strong>{{item.titulo??item.title}}</strong><p>{{item.resumo??item.descricao??item.description??item.acao??item.action??item.motivo}}</p><small>{{item.quantidade??''}} {{item.fonte==='REGRA'?'· Regra do CRM':item.fonte==='IA'?'· IA contextual':'· Sugestão'}}</small>@if(item.entidade_id&&item.tipo==='LEAD'){<a class="text-link" routerLink="/clientes" [queryParams]="{lead:item.entidade_id}">Ver lead</a>}@if(item.entidade_id&&item.tipo==='CONVERSA'){<a class="text-link" routerLink="/atendimento" [queryParams]="{conversa:item.entidade_id}">Ver conversa</a>}</div><span class="badge">{{item.prioridade??item.priority??'Acompanhar'}}</span></article>}</div>}
+      @else{<div class="empty-state compact"><crm-icon name="spark"/><strong>Sem prioridades identificadas</strong><p>As sugestões aparecem conforme os registros e as tarefas do CRM.</p></div>}
+    }@else if(!insightError()){<p class="muted">Carregando prioridades…</p>}
+    <a class="text-link" routerLink="/inteligencia">Configurar inteligência <crm-icon name="arrow"/></a>
+  </section>
+</div>
+<div class="two-column">
+  <section class="panel section-card"><div class="section-heading"><div><p class="eyebrow">OPORTUNIDADES</p><h2>Leads recentes</h2></div><a class="text-link" routerLink="/clientes">Ver clientes <crm-icon name="arrow"/></a></div>
+    @if(leadError()){<p class="notice error">{{leadError()}}</p>}
+    @if(leads()){
+      @for(lead of recent();track lead.id){<a class="list-row" routerLink="/clientes" [queryParams]="{lead:lead.id}"><span class="avatar soft">{{initials(lead.nome)}}</span><span><strong>{{lead.nome}}</strong><small>{{lead.nicho||lead.cidade||'Sem detalhes adicionais'}}</small></span><span class="badge">{{stageLabel(lead.status_kanban)}}</span><crm-icon name="chevron"/></a>}
+      @empty{<div class="empty-state compact"><crm-icon name="users"/><strong>Nenhum lead cadastrado</strong><p>Adicione um contato para começar.</p></div>}
+    }@else if(!leadError()){<p class="muted">Carregando leads…</p>}
+  </section>
+  <section class="panel section-card"><div class="section-heading"><div><p class="eyebrow">ACOMPANHAMENTO</p><h2>Próximas ações</h2></div><a class="text-link" routerLink="/tarefas">Ver agenda <crm-icon name="arrow"/></a></div>
+    @if(tasksError()){<p class="notice error">{{tasksError()}}</p>}
+    @if(tasks()){
+      @for(task of pending();track task.id){<div class="list-row"><span class="feature-icon"><crm-icon name="clock"/></span><span><strong>{{task.titulo??task.title}}</strong><small>{{task.descricao??task.description??'Acompanhamento'}}</small></span><a class="text-link" routerLink="/tarefas">Ver</a></div>}
+      @empty{<div class="empty-state compact"><crm-icon name="check"/><strong>Nenhuma tarefa aberta</strong><p>Crie um retorno para não perder o próximo passo.</p></div>}
+    }@else if(!tasksError()){<p class="muted">Carregando tarefas…</p>}
+  </section>
+</div>
+
+
+
+
+<section class="panel section-card"><div class="section-heading"><div><p class="eyebrow">CONVERSÕES</p><h2>Negócios marcados como fechados</h2></div><a class="text-link" routerLink="/pipeline">Ver pipeline <crm-icon name="arrow"/></a></div>@if(leads()){@for(lead of won();track lead.id){<a class="list-row" routerLink="/clientes" [queryParams]="{lead:lead.id}"><span class="avatar soft">{{initials(lead.nome)}}</span><span><strong>{{lead.nome}}</strong><small>{{lead.nicho||lead.cidade||'Negócio marcado como fechado'}}</small></span><span class="badge green">Fechado</span></a>}@empty{<div class="empty-state compact"><crm-icon name="check"/><p>Nenhum negócio marcado como fechado.</p></div>}}@else if(leadError()){<p class="notice error">{{leadError()}}</p>}@else{<p class="muted">Carregando registros…</p>}</section>
+

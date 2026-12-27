@@ -15,7 +15,7 @@
       @if(state.api_automatica){<p class="notice">Atendimento automático pela API em uso. Desative-o antes de ligar o MCP.</p>}
       @if(state.mcp_ativo&&!state.envio_dot_habilitado&&!state.api_automatica){<p class="notice">Acesso de leitura ativo. O envio ainda está bloqueado.</p>}
       <div class="actions"><button type="button" [class.primary]="!state.mcp_ativo" [class.secondary]="state.mcp_ativo" [disabled]="dotBusy()||!state.mcp_configurado||(!state.mcp_ativo&&state.api_automatica)" (click)="toggleDot()">{{dotBusy()?'Salvando…':state.mcp_ativo?'Desativar MCP':'Ativar MCP'}}</button><button type="button" class="secondary" (click)="loadDot()" [disabled]="dotBusy()">Atualizar</button></div>
-      <small class="muted">Contadores da sessão atual, desde a ativação. Após reiniciar o backend, o MCP volta desativado por segurança.</small>
+      <small class="muted">Pendências desde o marco inicial salvo; respostas desta sessão. Desativar ou reiniciar não altera o marco inicial nem envia mensagens antigas. Após reinício, o MCP volta desativado por segurança.</small>
     }@else{<p class="muted">Estado do MCP ainda não confirmado.</p>}
     @if(dotError()){<p class="notice error" role="alert">{{dotError()}}</p>}
   </section>

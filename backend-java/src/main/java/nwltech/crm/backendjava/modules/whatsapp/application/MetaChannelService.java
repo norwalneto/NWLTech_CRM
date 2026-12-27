@@ -143,7 +143,10 @@ public class MetaChannelService{
         var result=graph.post(c.waba()+"/message_templates",c.token(),Map.of("name",name,"category",category,"language",language,"components",List.of(Map.of("type","BODY","text",body))));
         return Map.of("sucesso",true,"resposta_meta",result,"status_meta",Objects.toString(result.get("status"),"UNKNOWN"));
     }
-    public Object send(String company,Map<String,Object> in,boolean template){return sendInternal(company,in,template,true);}
+    @Transactional public Object send(String company,Map<String,Object> in,boolean template){
+        chats.lockCompany(company);
+        return sendInternal(company,in,template,true);
+    }
     @Transactional public void sendAutomatic(String company,String conversation,long expectedMessage,String text,boolean handoff){
         chats.lockCompany(company);
         var detail=chats.detail(company,conversation);

@@ -3,7 +3,7 @@ WORKDIR /src
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 COPY src/ src/
-RUN sh ./mvnw -B -DskipTests package
+RUN sh ./mvnw -B package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

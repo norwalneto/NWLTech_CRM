@@ -73,3 +73,10 @@ test('readiness proxies only readiness status, no private details; upload limits
  r=await call('/api/ia/materiais',{method:'POST',body:Buffer.alloc(256*1024+1)});assert.equal(r.status,413);
  r=await call('/webhook',{method:'POST',body:Buffer.alloc(3*1024*1024+1)});assert.equal(r.status,413);
 });
+
+test('Dot credential only forwarded to its exact endpoint',async()=>{
+ await call('/api/dot/v1',{method:'POST',headers:{'x-nwl-dot-token':'fixture','content-type':'application/json'},body:Buffer.from('{"operacao":"status"}')});
+ assert.equal(last.headers['x-nwl-dot-token'],'fixture');
+ await call('/api/leads',{headers:{'x-nwl-dot-token':'fixture'}});
+ assert.equal(last.headers['x-nwl-dot-token'],undefined);
+});

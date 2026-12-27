@@ -248,3 +248,13 @@ input:not([type=checkbox]):not([type=file]),textarea,select{min-height:39px;bord
 @media(max-width:720px){.page-content:has(.inbox-selected) .inbox-intro{display:none}.inbox-selected .thread .message-area{min-height:175px;max-height:42dvh}}
 
 .legal-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;color:var(--muted);font-size:11px}.legal-links a{text-decoration:underline;text-underline-offset:3px}.legal-links a:hover{color:var(--green)}
+
+/* MCP card: scoped to preserve the existing theme. */
+.dot-integration-card{margin-bottom:1rem}
+.dot-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin:1rem 0}
+.dot-metrics>div{border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:12px;padding:.9rem;display:grid;gap:.35rem;min-width:0}
+.dot-metrics small{opacity:.7;font-size:.85rem}
+.dot-metrics strong{font-size:1.7rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.dot-metrics strong.dot-time{font-size:1rem;overflow-wrap:anywhere}
+.dot-integration-card .actions{margin:.75rem 0}
+@media(max-width:600px){.dot-metrics{grid-template-columns:1fr}.dot-metrics>div{grid-template-columns:1fr auto;align-items:center}}

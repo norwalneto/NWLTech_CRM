@@ -1,6 +1,24 @@
 <div class="page-intro"><div><p class="eyebrow green"><crm-icon name="spark"/> INTELIGÊNCIA · EMPRESA</p><h1>Inteligência<span class="title-period">.</span></h1><p>A função da IA é tornar cada ação do CRM mais informada, não criar mais uma conversa.</p></div><div class="actions"><button class="secondary" type="button" (click)="load()" [disabled]="busy()"><crm-icon name="refresh"/>Atualizar</button></div></div>
 <section class="panel section-card intelligence-banner"><div class="feature-icon"><crm-icon name="spark"/></div><div><span class="eyebrow green">EMBARCADA NO FLUXO</span><h2>Contexto que acompanha sua operação.</h2><p>As regras do CRM identificam prioridades. A IA usa os dados e materiais de referência para preparar sugestões. Você revisa cada ação.</p></div><div class="banner-links"><a class="text-link" routerLink="/painel">Foco de hoje <crm-icon name="arrow"/></a><a class="text-link" routerLink="/clientes">Próxima ação de um lead <crm-icon name="arrow"/></a><a class="text-link" routerLink="/atendimento">Rascunhos de resposta <crm-icon name="arrow"/></a></div></section>
 @if(error()){<p class="notice error" role="alert">{{error()}}</p>}@if(info()){<p class="notice success" role="status">{{info()}}</p>}
+@if(session.master()){
+  <section class="panel section-card dot-integration-card" aria-label="Atendimento via MCP">
+    <div class="section-heading"><div><p class="eyebrow green">INTEGRAÇÃO · DOT</p><h2>Atendimento via MCP</h2></div><span class="badge" [class.green]="dot()?.mcp_ativo">{{dot()?.mcp_ativo?'Ativo':dot()?.mcp_configurado?'Desativado':'Não conectado'}}</span></div>
+    <p class="muted">Controle o acesso da Dot às novas mensagens do WhatsApp. A configuração por chave de API e o atendimento manual permanecem independentes.</p>
+    @if(dot();as state){
+      <div class="dot-metrics">
+        <div><small>Pendências novas</small><strong>{{state.pendentes_novas}}</strong></div>
+        <div><small>Respondidas pela Dot</small><strong>{{state.respondidas_dot}}</strong></div>
+        <div><small>Última resposta</small><strong class="dot-time">{{dotTime(state.ultima_resposta)}}</strong></div>
+      </div>
+      @if(state.api_automatica){<p class="notice">Atendimento automático pela API em uso. Desative-o antes de ligar o MCP.</p>}
+      @if(state.mcp_ativo&&!state.envio_dot_habilitado&&!state.api_automatica){<p class="notice">Acesso de leitura ativo. O envio ainda está bloqueado.</p>}
+      <div class="actions"><button type="button" [class.primary]="!state.mcp_ativo" [class.secondary]="state.mcp_ativo" [disabled]="dotBusy()||!state.mcp_configurado||(!state.mcp_ativo&&state.api_automatica)" (click)="toggleDot()">{{dotBusy()?'Salvando…':state.mcp_ativo?'Desativar MCP':'Ativar MCP'}}</button><button type="button" class="secondary" (click)="loadDot()" [disabled]="dotBusy()">Atualizar</button></div>
+      <small class="muted">Contadores da sessão atual, desde a ativação. Após reiniciar o backend, o MCP volta desativado por segurança.</small>
+    }@else{<p class="muted">Estado do MCP ainda não confirmado.</p>}
+    @if(dotError()){<p class="notice error" role="alert">{{dotError()}}</p>}
+  </section>
+}
 <div class="two-column">
   <section class="panel section-card"><div class="section-heading"><div><p class="eyebrow">CONFIGURAÇÃO</p><h2>Orientações da empresa</h2></div><span class="badge" [class.green]="config()?.chave_configurada">{{config()?(config()?.chave_configurada?'Chave configurada':'Chave pendente'):'Estado desconhecido'}}</span></div>
     @if(config();as settings){<form class="form-grid" [formGroup]="form" (ngSubmit)="save()">

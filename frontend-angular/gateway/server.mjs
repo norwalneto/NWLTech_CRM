@@ -42,7 +42,7 @@ function safePath(url){
 function sanitizedHeaders(req,config){
   const headers={};
   const extra=new Set(String(req.headers.connection??'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean));
-  for(const [k,v] of Object.entries(req.headers)){if(v===undefined||HOP.has(k)||extra.has(k)||k==='host'||k==='authorization'||k==='forwarded'||k.startsWith('x-forwarded-')||k==='x-real-ip'||k==='x-crm-gateway-host'||k==='x-original-url'||k==='x-rewrite-url')continue;headers[k]=v;}
+  for(const [k,v] of Object.entries(req.headers)){if(v===undefined||HOP.has(k)||extra.has(k)||k==='host'||k==='authorization'||(k==='x-nwl-dot-token'&&req.url!=='/api/dot/v1')||k==='forwarded'||k.startsWith('x-forwarded-')||k==='x-real-ip'||k==='x-crm-gateway-host'||k==='x-original-url'||k==='x-rewrite-url')continue;headers[k]=v;}
   // Public origin is fixed deployment configuration, never attacker supplied. Backend is private.
   headers.host=config.publicOrigin.host;headers['x-forwarded-host']=config.publicOrigin.host;headers['x-forwarded-proto']='https';headers['x-forwarded-port']=config.publicOrigin.port||'443';headers['x-crm-gateway-host']=config.publicOrigin.host;
   return headers;

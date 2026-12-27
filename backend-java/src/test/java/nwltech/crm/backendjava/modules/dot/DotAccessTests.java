@@ -12,21 +12,27 @@ class DotAccessTests {
     private final String token="a".repeat(43);
     @Test void disabledAndWrongSecretAlwaysFailClosed() {
         IdentityRepository users=mock(IdentityRepository.class);
-        assertThrows(CrmException.class,()->new DotAccess(users,false,token,"owner@example.invalid",false).company(token));
-        assertThrows(CrmException.class,()->new DotAccess(users,true,token,"owner@example.invalid",false).company("b".repeat(43)));
+        assertThrows(CrmException.class,()->new DotAccess(users,false,token,"owner@example.invalid",false,"",0,0).company(token));
+        assertThrows(CrmException.class,()->new DotAccess(users,true,token,"owner@example.invalid",false,"",0,0).company("b".repeat(43)));
         verifyNoInteractions(users);
     }
     @Test void nonMasterCannotAccessAndWritesDefaultDisabled(){
         IdentityRepository users=mock(IdentityRepository.class);
         when(users.findByEmail("owner@example.invalid")).thenReturn(Optional.of(new UserCredentials(new Account("u","c","owner@example.invalid","owner"),"synthetic",true,null)));
-        DotAccess access=new DotAccess(users,true,token,"owner@example.invalid",false);
+        DotAccess access=new DotAccess(users,true,token,"owner@example.invalid",false,"",0,0);
         assertThrows(CrmException.class,()->access.company(token));
         assertThrows(CrmException.class,access::requireSend);
+    }
+    @Test void testModeAuthorizesExactlyOneInboundOnly(){
+        IdentityRepository users=mock(IdentityRepository.class);
+        DotAccess access=new DotAccess(users,true,token,"owner@example.invalid",true,"test-id",9,100);
+        assertTrue(access.testMode());assertTrue(access.eligibleMessage("test-id",9,101));
+        assertFalse(access.eligibleMessage("other-id",9,101));assertFalse(access.eligibleMessage("test-id",10,101));assertFalse(access.eligibleMessage("test-id",9,99));
     }
     @Test void validTokenResolvesOnlyConfiguredActiveMaster(){
         IdentityRepository users=mock(IdentityRepository.class);
         when(users.findByEmail("owner@example.invalid")).thenReturn(Optional.of(new UserCredentials(new Account("u","own-company","owner@example.invalid","master"),"synthetic",true,null)));
-        DotAccess access=new DotAccess(users,true,token,"owner@example.invalid",true);
+        DotAccess access=new DotAccess(users,true,token,"owner@example.invalid",true,"",0,0);
         assertEquals("own-company",access.company(token));assertFalse(access.canSend());
         access.toggle(true);assertTrue(access.canSend());assertTrue(access.startAfter()>0);
         access.toggle(false);assertFalse(access.canSend());

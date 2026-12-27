@@ -22,6 +22,7 @@ class DotAttendanceTests {
     }
     void configure(){
         when(access.startAfter()).thenReturn(100L);
+        when(access.eligibleMessage("conv",10,200)).thenReturn(true);
         when(meta.config("c")).thenReturn(Map.of("conectado",true,"recebimento_ativo",true));
         when(chats.detail("c","conv")).thenReturn(row(false,10));
         when(chats.list("c","ativas",true)).thenReturn(List.of(row(false,10)));

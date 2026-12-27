@@ -27,7 +27,7 @@ public class DotAttendance {
     }
     private boolean eligible(String company,Map<String,Object> row){
         return pending(row)&&Boolean.TRUE.equals(row.get("janela_24h"))&&!Boolean.TRUE.equals(row.get("ia_pausada"))
-            &&access.startAfter()>0&&number(row.get("instante"))>=access.startAfter();
+            &&access.eligibleMessage(Objects.toString(row.get("id"),""),number(row.get("ultimo_id")),number(row.get("instante")));
     }
     public Map<String,Object> toggle(String company,boolean value){
         if(value&&jobs.companyAutoEnabled(company))throw CrmException.conflict("Desative o atendimento automático pela API antes de ativar o MCP.");
@@ -37,11 +37,10 @@ public class DotAttendance {
         var cfg=meta.config(company);
         long pending=access.startAfter()==0?0:chats.list(company,"ativas",true).stream().filter(this::pending)
             .filter(row->number(row.get("instante"))>=access.startAfter()).count();
-        return Map.of("conectado",Boolean.TRUE.equals(cfg.get("conectado")),"recebimento_ativo",Boolean.TRUE.equals(cfg.get("recebimento_ativo")),
-            "mcp_configurado",access.configured(),"mcp_ativo",access.active(),
-            "api_automatica",jobs.companyAutoEnabled(company),
-            "envio_dot_habilitado",access.canSend()&&!jobs.companyAutoEnabled(company),"inicio_automacao",access.startAfter(),
-            "pendentes_novas",pending,"respondidas_dot",access.sent(),"ultima_resposta",access.lastSent());
+        return Map.ofEntries(Map.entry("conectado",Boolean.TRUE.equals(cfg.get("conectado"))),Map.entry("recebimento_ativo",Boolean.TRUE.equals(cfg.get("recebimento_ativo"))),
+            Map.entry("mcp_configurado",access.configured()),Map.entry("mcp_ativo",access.active()),Map.entry("modo_teste",access.testMode()),
+            Map.entry("api_automatica",jobs.companyAutoEnabled(company)),Map.entry("envio_dot_habilitado",access.canSend()&&!jobs.companyAutoEnabled(company)),
+            Map.entry("inicio_automacao",access.startAfter()),Map.entry("pendentes_novas",pending),Map.entry("respondidas_dot",access.sent()),Map.entry("ultima_resposta",access.lastSent()));
     }
     public List<Map<String,Object>> pending(String company,int limit) {
         return chats.list(company,"ativas",true).stream().filter(this::pending).limit(Math.max(1,Math.min(limit,30))).map(row->{

@@ -15,7 +15,8 @@ import org.springframework.stereotype.Service;
 @Profile({"dev","prod"})
 public class DotAccess {
     private final IdentityRepository users;
-    private final String token,email;
+    private final String token,email,testConversation;
+    private final long testMessage,testMinEpoch;
     private final boolean enabled,send;
     private volatile boolean active=false;
     private volatile long startAfter=0;
@@ -24,10 +25,13 @@ public class DotAccess {
         @Value("${crm.dot.enabled:false}") boolean enabled,
         @Value("${crm.dot.token:}") String token,
         @Value("${crm.dot.master-email:}") String email,
-        @Value("${crm.dot.send-enabled:false}") boolean send) {
+        @Value("${crm.dot.send-enabled:false}") boolean send,
+        @Value("${crm.dot.test-conversation:}") String testConversation,
+        @Value("${crm.dot.test-message:0}") long testMessage,
+        @Value("${crm.dot.test-min-epoch:0}") long testMinEpoch) {
         this.users=users; this.enabled=enabled;
         this.token=token; this.email=email.strip().toLowerCase(Locale.ROOT);
-        this.send=send;
+        this.send=send;this.testConversation=testConversation.strip();this.testMessage=testMessage;this.testMinEpoch=testMinEpoch;
     }
     public boolean configured(){return enabled&&token.length()>=43&&!email.isBlank();}
     public String company(String supplied) {
@@ -49,6 +53,11 @@ public class DotAccess {
     public synchronized void recordSent(){sent++;lastSent=Instant.now().getEpochSecond();}
     public synchronized long sent(){return sent;}
     public synchronized long lastSent(){return lastSent;}
+    public boolean testMode(){return !testConversation.isBlank()||testMessage>0||testMinEpoch>0;}
+    public boolean eligibleMessage(String conversation,long message,long receivedAt){
+        if(testMode())return testConversation.equals(conversation)&&testMessage>0&&message==testMessage&&testMinEpoch>0&&receivedAt>=testMinEpoch;
+        return startAfter>0&&receivedAt>=startAfter;
+    }
     public void requireActive(){if(!active())throw CrmException.conflict("MCP desativado pelo proprietário.");}
     public void requireSend(){ if(!canSend())throw CrmException.forbidden(); }
 }

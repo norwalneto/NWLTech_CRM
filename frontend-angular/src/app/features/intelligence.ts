@@ -3,7 +3,7 @@ import {ReactiveFormsModule, FormBuilder, Validators} from '@angular/forms';
 import {RouterLink} from '@angular/router';
 import {Api,Session,AIConfig,AIReply,Insight,Material,arrayFrom,readableError} from '../core/api';
 import {Icon} from '../core/icon';
-interface DotConfig {mcp_configurado:boolean;mcp_ativo:boolean;envio_dot_habilitado:boolean;api_automatica:boolean;pendentes_novas:number;respondidas_dot:number;ultima_resposta:number;inicio_automacao:number;conectado:boolean;}
+interface DotConfig {modo_teste?:boolean;mcp_configurado:boolean;mcp_ativo:boolean;envio_dot_habilitado:boolean;api_automatica:boolean;pendentes_novas:number;respondidas_dot:number;ultima_resposta:number;inicio_automacao:number;conectado:boolean;}
 @Component({imports:[ReactiveFormsModule,RouterLink,Icon],templateUrl:'./intelligence.html'})
 export class IntelligencePage{
   private readonly api=inject(Api);private readonly fb=inject(FormBuilder);protected readonly session=inject(Session);

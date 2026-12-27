@@ -17,6 +17,8 @@ export class SettingsPage{
   protected readonly waForm=this.fb.nonNullable.group({waba_id:[''],phone_number_id:[''],access_token:['']});
   protected readonly inviteEmail=this.fb.nonNullable.control('',[Validators.required,Validators.email]);protected readonly invitePath=signal('');protected readonly inviteError=signal('');protected readonly passwordForm=this.fb.nonNullable.group({senha_atual:['',Validators.required],nova_senha:['',[Validators.required,Validators.minLength(14)]],confirmacao:['',Validators.required]});
   protected readonly section=signal<'empresa'|'catalogo'|'integracoes'|'seguranca'|'equipe'>('empresa');
+  protected readonly catalogOpened=signal(false);
+  protected openCatalog():void{this.catalogOpened.set(true);this.section.set('catalogo');}
   constructor(){void this.load();}
   protected async load():Promise<void>{this.busy.set(true);this.companyError.set('');this.waError.set('');
     await Promise.all([this.api.get<Company>('/api/empresa').then(async c=>{this.populateCompany(c);await this.profile.accept(c);}).catch(e=>this.companyError.set(readableError(e))),

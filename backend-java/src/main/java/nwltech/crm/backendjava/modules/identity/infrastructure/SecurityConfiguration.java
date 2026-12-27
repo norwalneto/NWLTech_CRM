@@ -34,6 +34,7 @@ public class SecurityConfiguration{
                     "/revisao/api/auth/opcoes","/revisao/api/auth/login","/revisao/api/auth/codigo","/revisao/api/auth/confirmar","/revisao/api/auth/registrar",
                     "/api/empresas/convites/aceitar").permitAll()
                 .requestMatchers(HttpMethod.POST,"/api/buscar","/api/empresas/convites").hasRole("MASTER")
+                .requestMatchers(HttpMethod.PUT,"/api/empresa/perfil-comercial").hasAnyRole("MASTER","OWNER")
                 .requestMatchers("/revisao/api/**").hasRole("REVIEWER")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().denyAll())

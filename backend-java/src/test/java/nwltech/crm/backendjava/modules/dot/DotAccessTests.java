@@ -29,6 +29,13 @@ class DotAccessTests {
         assertTrue(access.testMode());assertTrue(access.eligibleMessage("test-id",9,101));
         assertFalse(access.eligibleMessage("other-id",9,101));assertFalse(access.eligibleMessage("test-id",10,101));assertFalse(access.eligibleMessage("test-id",9,99));
     }
+    @Test void controlledFollowupsMayUseLatestMessageFromSameTestConversationOnly(){
+        IdentityRepository users=mock(IdentityRepository.class);
+        DotAccess access=new DotAccess(users,true,token,"owner@example.invalid",true,"test-id",0,100);
+        assertTrue(access.eligibleMessage("test-id",10,101));assertTrue(access.eligibleMessage("test-id",11,102));
+        assertFalse(access.eligibleMessage("other-id",11,102));assertFalse(access.eligibleMessage("test-id",1,99));
+        assertFalse(new DotAccess(users,true,token,"owner@example.invalid",true,"",0,100).eligibleMessage("",11,102));
+    }
     @Test void validTokenResolvesOnlyConfiguredActiveMaster(){
         IdentityRepository users=mock(IdentityRepository.class);
         when(users.findByEmail("owner@example.invalid")).thenReturn(Optional.of(new UserCredentials(new Account("u","own-company","owner@example.invalid","master"),"synthetic",true,null)));

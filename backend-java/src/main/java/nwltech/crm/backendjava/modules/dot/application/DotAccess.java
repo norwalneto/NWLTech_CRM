@@ -55,7 +55,7 @@ public class DotAccess {
     public synchronized long lastSent(){return lastSent;}
     public boolean testMode(){return !testConversation.isBlank()||testMessage>0||testMinEpoch>0;}
     public boolean eligibleMessage(String conversation,long message,long receivedAt){
-        if(testMode())return testConversation.equals(conversation)&&testMessage>0&&message==testMessage&&testMinEpoch>0&&receivedAt>=testMinEpoch;
+        if(testMode())return !testConversation.isBlank()&&testConversation.equals(conversation)&&message>0&&(testMessage==0||message==testMessage)&&testMinEpoch>0&&receivedAt>=testMinEpoch;
         return startAfter>0&&receivedAt>=startAfter;
     }
     public void requireActive(){if(!active())throw CrmException.conflict("MCP desativado pelo proprietário.");}

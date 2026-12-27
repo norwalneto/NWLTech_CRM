@@ -4,8 +4,9 @@ import {Router,RouterLink} from '@angular/router';
 import {Api,Company,RecordValue,Session,readableError} from '../core/api';
 import {Icon} from '../core/icon';
 import {CompanyProfile} from '../core/company-profile';
+import {BusinessCatalogPage} from './business-catalog';
 interface WhatsAppConfig {sucesso:boolean;webhook:string;phone_number_id:string;waba_id:string;configurados?:Record<string,boolean>;do_ambiente?:string[];canal_ativo?:string;coexistencia?:{disponivel:boolean;conectado:boolean;vinculado:boolean;autorizado:boolean;telefone?:string;nome_verificado?:string};integracao_real_habilitada:boolean;conectado:boolean;recebimento_ativo?:boolean;canal_revisao_disponivel?:boolean;canal_revisao_provisionado?:boolean;}
-@Component({imports:[ReactiveFormsModule,RouterLink,Icon],templateUrl:'./settings.html'})
+@Component({imports:[ReactiveFormsModule,RouterLink,Icon,BusinessCatalogPage],templateUrl:'./settings.html'})
 export class SettingsPage{
   private readonly api=inject(Api);private readonly session=inject(Session);private readonly router=inject(Router);private readonly fb=inject(FormBuilder);
   protected readonly master=this.session.master;protected readonly reviewer=computed(()=>this.session.account()?.revisao===true);protected readonly canEditCompany=computed(()=>!this.reviewer()&&['admin','owner','empresa'].includes(this.session.account()?.papel??''));protected readonly reviewConfirm=signal(false);protected readonly profile=inject(CompanyProfile);protected readonly company=this.profile.company;protected readonly wa=signal<WhatsAppConfig|null>(null);
@@ -15,7 +16,7 @@ export class SettingsPage{
   protected readonly logoFile=signal<File|null>(null);protected readonly logoError=signal('');protected readonly logoBusy=signal(false);protected readonly confirmRemoveLogo=signal(false);
   protected readonly waForm=this.fb.nonNullable.group({waba_id:[''],phone_number_id:[''],access_token:['']});
   protected readonly inviteEmail=this.fb.nonNullable.control('',[Validators.required,Validators.email]);protected readonly invitePath=signal('');protected readonly inviteError=signal('');protected readonly passwordForm=this.fb.nonNullable.group({senha_atual:['',Validators.required],nova_senha:['',[Validators.required,Validators.minLength(14)]],confirmacao:['',Validators.required]});
-  protected readonly section=signal<'empresa'|'integracoes'|'seguranca'|'equipe'>('empresa');
+  protected readonly section=signal<'empresa'|'catalogo'|'integracoes'|'seguranca'|'equipe'>('empresa');
   constructor(){void this.load();}
   protected async load():Promise<void>{this.busy.set(true);this.companyError.set('');this.waError.set('');
     await Promise.all([this.api.get<Company>('/api/empresa').then(async c=>{this.populateCompany(c);await this.profile.accept(c);}).catch(e=>this.companyError.set(readableError(e))),

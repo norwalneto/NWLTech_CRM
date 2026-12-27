@@ -7,8 +7,8 @@ const env={DB,NWL_OWNER_EMAIL:'owner@example.invalid', CRM_DOT_TOKEN:'z'.repeat(
 function call(method,params={},email='owner@example.invalid',cfg=env){
  return worker.fetch(new Request('https://site.example.invalid/mcp',{method:'POST',headers:{'Content-Type':'application/json','oai-authenticated-user-email':email},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}),cfg).then(r=>r.json());
 }
-test('discovery lists 6 narrow tools with read/write annotations',async()=>{
- const r=await call('tools/list');assert.equal(r.result.tools.length,6);assert.equal(r.result.tools.filter(t=>t.annotations.readOnlyHint).length,3);
+test('discovery lists 7 narrow tools with read/write annotations',async()=>{
+ const r=await call('tools/list');assert.equal(r.result.tools.length,7);assert.equal(r.result.tools.filter(t=>t.annotations.readOnlyHint).length,4);
 });
 test('other identity rejected; no upstream call',async()=>{
  const r=await call('tools/call',{name:'status_crm'},'other@example.invalid');assert.equal(r.result.isError,true);

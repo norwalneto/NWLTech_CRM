@@ -14,6 +14,9 @@ import org.springframework.web.context.WebApplicationContext;
 import nwltech.crm.backendjava.modules.identity.application.AuthService;
 import nwltech.crm.backendjava.modules.identity.domain.Account;
 import nwltech.crm.backendjava.modules.intelligence.application.AiService;
+import nwltech.crm.backendjava.modules.companies.application.BusinessCatalogService;
+import nwltech.crm.backendjava.modules.companies.domain.BusinessCatalog;
+import nwltech.crm.backendjava.modules.intelligence.domain.AiSettingsRepository;
 import nwltech.crm.backendjava.modules.leads.application.LeadService;
 import nwltech.crm.backendjava.modules.whatsapp.application.MetaChannelService;
 import nwltech.crm.backendjava.modules.whatsapp.domain.*;
@@ -35,6 +38,8 @@ class LegacyParityTests {
     @Autowired WebApplicationContext context;
     @Autowired AuthService auth;
     @Autowired AiService ai;
+    @Autowired BusinessCatalogService catalog;
+    @Autowired AiSettingsRepository aiRepository;
     @Autowired LeadService leads;
     MockMvc mvc;
     @BeforeEach void setup(){mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();}
@@ -50,6 +55,8 @@ class LegacyParityTests {
         mvc.perform(get("/revisao/api/leads").cookie(cookie)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
         mvc.perform(post("/api/buscar").cookie(cookie).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"nicho\":\"teste\",\"cidade\":\"teste\"}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/whatsapp/config").cookie(cookie).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/empresa/perfil-comercial")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/empresa/perfil-comercial").cookie(cookie).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/ia/config").cookie(cookie).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isMethodNotAllowed());
     }
     @Test void materialParidadeAndSitePresence() {
@@ -63,6 +70,27 @@ class LegacyParityTests {
         String id=leads.importLead(tenant.companyId(),Map.of("nome","Empresa fictícia","place_id","place-ficticio","website","","tem_site",true));
         assertEquals(true,leads.get(tenant.companyId(),id).get("tem_site"));
         assertTrue(leads.list(tenant.companyId(),null,null,null,true).isEmpty());
+    }
+    @Test void structuredCommercialCatalogIsIsolatedAndDoesNotReplaceExistingMaterials(){
+        Account a=auth.createAccount(UUID.randomUUID()+"@example.invalid","senha-ficticia-1234","owner","Empresa sintética A");
+        Account b=auth.createAccount(UUID.randomUUID()+"@example.invalid","senha-ficticia-1234","owner","Empresa sintética B");
+        assertEquals(0,catalog.get(a.companyId()).versao());
+        var item=new BusinessCatalog.Item(UUID.randomUUID().toString(),"SERVICO","Serviço fictício A","Rede","Marca teste","Modelo fictício","","Descrição","","CONSULTA","","SOB_CONSULTA",true,"");
+        var inactive=new BusinessCatalog.Item(UUID.randomUUID().toString(),"PRODUTO","Não expor este item","","","","","","","FIXO","10,50","INDISPONIVEL",false,"");
+        var profile=new BusinessCatalog(0,"Tecnologia","Empresas","","","","","Não inventar disponibilidade",List.of(item,inactive));
+        var saved=catalog.save(a.companyId(),profile);
+        assertEquals(1,saved.versao());assertEquals(2,catalog.get(a.companyId()).itens().size());
+        assertEquals(0,catalog.get(b.companyId()).itens().size());
+        assertTrue(catalog.context(a.companyId()).contains("Serviço fictício A"));
+        assertFalse(catalog.context(a.companyId()).contains("Não expor este item"));
+        assertFalse(catalog.context(b.companyId()).contains("Serviço fictício A"));
+        assertThrows(CrmException.class,()->catalog.save(a.companyId(),profile));
+        assertEquals(0,ai.materials(a.companyId()).size());
+        var document=ai.upload(a.companyId(),"material_existente.md","Conteúdo sintético".getBytes(StandardCharsets.UTF_8));
+        assertEquals(1,ai.materials(a.companyId()).size());assertNotNull(document.get("id"));
+        String reserved=UUID.nameUUIDFromBytes((a.companyId()+":nwl-business-catalog-v1").getBytes(StandardCharsets.UTF_8)).toString();
+        assertFalse(aiRepository.removeMaterial(a.companyId(),reserved));
+        assertEquals(2,catalog.get(a.companyId()).itens().size());
     }
     @Test void metaCatalogPaginationWithoutProviderCall(){
         SecretVault vault=new SecretVault(Base64.getEncoder().encodeToString(new byte[32]));

@@ -1,0 +1,44 @@
+<section class="panel section-card business-profile">
+  <div class="section-heading"><div><p class="eyebrow green">PERFIL COMERCIAL · CONHECIMENTO DA IA</p><h2>Informações do negócio</h2></div><span class="badge" [class.green]="(profile()?.versao??0)>0">{{(profile()?.versao??0)>0?'Cadastrado':'Ainda não preenchido'}}</span></div>
+  <p class="muted">Cadastre somente informações confirmadas da sua empresa. Esses dados ajudam a IA a entender o que você oferece e a preparar atendimentos e orçamentos.</p>
+  @if(error()){<p class="notice error" role="alert">{{error()}}</p>} @if(info()){<p class="notice success" role="status">{{info()}}</p>}
+  @if(profile()){
+    <form class="form-grid" [formGroup]="form">
+      <div class="span-two"><label for="catalog-segment">Segmento / especialidade</label><input id="catalog-segment" formControlName="segmento" maxlength="200" [readonly]="!canEdit()" placeholder="Ex.: soluções de tecnologia"/></div>
+      <div class="span-two"><label for="catalog-public">Público atendido</label><input id="catalog-public" formControlName="publico" maxlength="500" [readonly]="!canEdit()" placeholder="Ex.: residências, empresas e condomínios"/></div>
+      <div><label for="catalog-region">Região de atendimento</label><input id="catalog-region" formControlName="regioes" maxlength="500" [readonly]="!canEdit()" placeholder="Cidades e áreas atendidas"/></div>
+      <div><label for="catalog-hours">Horários de atendimento</label><input id="catalog-hours" formControlName="horarios" maxlength="500" [readonly]="!canEdit()" placeholder="Dias e horário"/></div>
+      <div class="span-two"><label for="catalog-payment">Formas e condições de pagamento</label><textarea id="catalog-payment" rows="2" formControlName="pagamento" maxlength="1000" [readonly]="!canEdit()" placeholder="Somente condições oferecidas pela empresa"></textarea></div>
+      <div class="span-two"><label for="catalog-warranty">Garantia e suporte</label><textarea id="catalog-warranty" rows="2" formControlName="garantias" maxlength="1000" [readonly]="!canEdit()" placeholder="Regras reais de garantia, suporte e visita técnica"></textarea></div>
+      <div class="span-two"><label for="catalog-rules">Regras para atendimento e orçamento</label><textarea id="catalog-rules" rows="3" formControlName="regras" maxlength="2000" [readonly]="!canEdit()" placeholder="Quando pedir dados, quando encaminhar para um humano e o que não prometer"></textarea></div>
+    </form>
+  }@else if(loading()){<p class="muted">Carregando perfil…</p>}@else{<button class="secondary" type="button" (click)="load()">Tentar novamente</button>}
+</section>
+@if(profile()){
+<section class="panel section-card business-catalog"><div class="section-heading"><div><p class="eyebrow">PORTFÓLIO DA EMPRESA</p><h2>Serviços, produtos e materiais</h2></div>@if(canEdit()){<button class="primary" type="button" (click)="start()" [disabled]="showEditor()||items().length>=60">Adicionar item</button>}</div>
+  <div class="business-catalog-metrics">@for(k of counts();track k.key){<button type="button" [class.selected]="filter()===k.key" (click)="filter.set(filter()===k.key?'TODOS':k.key)"><small>{{k.label}}</small><strong>{{k.count}}</strong></button>}</div>
+  <div class="business-catalog-filter"><div><label for="catalog-filter">Filtrar por tipo</label><select id="catalog-filter" [value]="filter()" (change)="filter.set($any($event.target).value)"><option value="TODOS">Todos</option>@for(k of kinds;track k.key){<option [value]="k.key">{{k.label}}</option>}</select></div><div><label for="catalog-search">Pesquisar no catálogo</label><input id="catalog-search" type="search" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Nome, categoria, marca ou modelo"/></div></div>
+  @if(showEditor()){
+    <form class="form-grid business-editor" [formGroup]="itemForm" (ngSubmit)="commitItem()">
+      <div class="span-two section-heading"><h3>{{editing()?'Editar item':'Novo item'}}</h3><button class="secondary" type="button" (click)="showEditor.set(false)">Cancelar</button></div>
+      <div><label>Tipo</label><select formControlName="tipo">@for(k of kinds;track k.key){<option [value]="k.key">{{k.label}}</option>}</select></div>
+      <div><label>Nome *</label><input formControlName="nome" maxlength="160" placeholder="Ex.: instalação de câmera IP"/></div>
+      <div><label>Categoria</label><input formControlName="categoria" maxlength="100" placeholder="Ex.: câmeras, rede, desenvolvimento"/></div>
+      <div><label>Marca</label><input formControlName="marca" maxlength="100" placeholder="Opcional"/></div>
+      <div><label>Modelo</label><input formControlName="modelo" maxlength="100"/></div>
+      <div><label>Código / SKU</label><input formControlName="codigo" maxlength="80"/></div>
+      <div class="span-two"><label>Descrição</label><textarea formControlName="descricao" rows="3" maxlength="800" placeholder="O que está incluído e características importantes"></textarea></div>
+      <div><label>Unidade</label><input formControlName="unidade" maxlength="60" placeholder="Por unidade, por visita, por metro…"/></div>
+      <div><label>Disponibilidade</label><select formControlName="disponibilidade"><option value="SOB_CONSULTA">Sob consulta</option><option value="DISPONIVEL">Disponível</option><option value="INDISPONIVEL">Indisponível</option></select></div>
+      <div><label>Preço para atendimento</label><select formControlName="modalidade_preco"><option value="CONSULTA">Sob consulta</option><option value="FIXO">Preço fixo</option><option value="A_PARTIR_DE">A partir de</option><option value="NAO_INFORMAR">Não divulgar</option></select></div>
+      @if(['FIXO','A_PARTIR_DE'].includes(itemForm.controls.modalidade_preco.value)){<div><label>Valor em R$</label><input inputmode="decimal" formControlName="preco" maxlength="16" placeholder="0,00"/></div>}
+      <div class="span-two"><label>Observações</label><textarea formControlName="observacoes" rows="2" maxlength="500" placeholder="Condições, limites e detalhes do orçamento"></textarea></div>
+      <div class="span-two"><label class="check-control"><input type="checkbox" formControlName="ativo"/> Incluir este item no contexto da IA</label></div>
+      <div class="actions span-two"><button class="primary" type="submit" [disabled]="itemForm.invalid">{{editing()?'Aplicar edição':'Incluir item'}}</button></div>
+    </form>
+  }
+  <div class="business-items">
+    @for(item of filtered();track item.id){<article class="business-item"><div><strong>{{item.nome}}</strong><p>{{kindLabel(item.tipo)}} @if(item.categoria){· {{item.categoria}}} @if(item.marca||item.modelo){· {{item.marca}} {{item.modelo}}}</p><span class="badge" [class.green]="item.ativo">{{item.ativo?'Contexto ativo':'Não usar na IA'}}</span> <span class="badge">{{labelPrice(item)}}</span></div>@if(canEdit()){<div class="actions"><button class="secondary" type="button" (click)="start(item)" [disabled]="showEditor()">Editar</button>@if(pendingRemove()===item.id){<button class="danger" type="button" (click)="remove(item.id)">Confirmar remoção</button><button class="secondary" type="button" (click)="pendingRemove.set(null)">Cancelar</button>}@else{<button class="danger quiet" type="button" (click)="pendingRemove.set(item.id)" [disabled]="showEditor()">Remover</button>}</div>}</article>}@empty{<div class="notice">{{items().length?'Nenhum item corresponde ao filtro.':'Nenhum item cadastrado. Adicione os serviços ou produtos reais da sua empresa.'}}</div>}
+  </div>
+  <div class="separator"></div><div class="section-heading"><p class="muted">{{changed()?'Há alterações não salvas.':'Catálogo salvo ou ainda sem alterações.'}} · {{items().length}} de 60 itens</p>@if(canEdit()){<button class="primary" type="button" (click)="save()" [disabled]="!changed()||saving()||showEditor()">{{saving()?'Salvando…':'Salvar perfil comercial'}}</button>}</div>
+</section>}

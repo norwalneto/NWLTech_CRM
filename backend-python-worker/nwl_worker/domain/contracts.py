@@ -105,7 +105,7 @@ class AnalyzeRequest(InternalModel):
     conhecimento: str = Field(default="", max_length=20000)
     exemplos: str = Field(default="", max_length=10000)
     mensagens: list[Message] = Field(default_factory=list, max_length=14)
-    materiais: list[Material] = Field(default_factory=list, max_length=12)
+    materiais: list[Material] = Field(default_factory=list, max_length=13)
     modo: Literal["atendimento", "insight"] = "atendimento"
     contexto: dict[str, Any] = Field(default_factory=dict)
 

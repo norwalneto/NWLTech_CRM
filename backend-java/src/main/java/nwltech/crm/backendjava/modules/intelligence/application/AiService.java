@@ -11,13 +11,14 @@ import nwltech.crm.backendjava.shared.web.CrmException;
 import nwltech.crm.backendjava.shared.security.SecretVault;
 import nwltech.crm.backendjava.modules.intelligence.domain.*;
 import nwltech.crm.backendjava.modules.companies.application.CompanyProfileService;
+import nwltech.crm.backendjava.modules.companies.application.BusinessCatalogService;
 import nwltech.crm.backendjava.modules.dashboard.application.DashboardService;
 @Service
 @Profile({"dev","prod"})
 public class AiService{
-    private final AiSettingsRepository repository;private final SecretVault vault;private final IntelligenceEngine engine;private final AiJobQueue jobs;private final CompanyProfileService profiles;private final DashboardService dashboard;
-    public AiService(AiSettingsRepository repository,SecretVault vault,IntelligenceEngine engine,AiJobQueue jobs,CompanyProfileService profiles,DashboardService dashboard){
-        this.repository=repository;this.vault=vault;this.engine=engine;this.jobs=jobs;this.profiles=profiles;this.dashboard=dashboard;
+    private final AiSettingsRepository repository;private final SecretVault vault;private final IntelligenceEngine engine;private final AiJobQueue jobs;private final CompanyProfileService profiles;private final DashboardService dashboard;private final BusinessCatalogService catalog;
+    public AiService(AiSettingsRepository repository,SecretVault vault,IntelligenceEngine engine,AiJobQueue jobs,CompanyProfileService profiles,DashboardService dashboard,BusinessCatalogService catalog){
+        this.repository=repository;this.vault=vault;this.engine=engine;this.jobs=jobs;this.profiles=profiles;this.dashboard=dashboard;this.catalog=catalog;
     }
     private AiSettings settings(String company){return repository.find(company).orElse(AiSettings.defaults());}
     public Map<String,Object> config(String company){
@@ -67,8 +68,10 @@ public class AiService{
         if(key.isBlank())throw CrmException.conflict("Cadastre sua chave na área de IA.");
         Map<String,Object> input=new LinkedHashMap<>();input.put("api_key",key);input.put("modelo",s.model());input.put("instrucoes",s.instructions());
         String knowledge=profiles.publicContext(company)+"\n"+s.knowledge();input.put("conhecimento",knowledge.length()>20000?knowledge.substring(0,20000):knowledge);input.put("exemplos",s.examples());
-        input.put("materiais",repository.materials(company).stream().map(m->Map.of("nome",m.name(),"conteudo",m.content())).toList());
-        input.put("mensagens",messages);input.put("modo",mode);input.put("contexto",context);
+        var materials=new ArrayList<>(repository.materials(company).stream().map(m->Map.of("nome",m.name(),"conteudo",m.content())).toList());
+        var business=catalog.get(company);String commercial=business.customerContext();if(!commercial.isBlank())materials.addFirst(Map.of("nome","perfil-comercial-empresa.md","conteudo",commercial));
+        input.put("materiais",materials);
+        input.put("mensagens",messages);input.put("modo",mode);var commercialContext=new LinkedHashMap<>(context);if(!business.summary().isBlank())commercialContext.put("perfil_comercial",business.summary());input.put("contexto",commercialContext);
         var output=engine.analyze(input);var safe=new LinkedHashMap<String,Object>();
         for(String field:List.of("resposta","transferir","materiais_consultados","resumo","prioridade","proxima_acao","dados_lead"))if(output.containsKey(field))safe.put(field,output.get(field));
         if(!(safe.get("resposta") instanceof String)||!(safe.get("transferir") instanceof Boolean))throw new CrmException(HttpStatus.BAD_GATEWAY,"Resultado de IA inválido.");

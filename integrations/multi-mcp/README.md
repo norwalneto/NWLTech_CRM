@@ -82,3 +82,6 @@ Os testes exercitam o entrypoint HTTP do Worker com CRM simulado: negação por 
 ## Próxima versão, após aprovação
 
 Adicionar cards e gestão de credenciais no painel IA do CRM para selecionar provedores, copiar URL, gerar/revogar credenciais, limitar escopos por empresa e registrar último acesso, com autenticação OAuth quando necessária. O módulo de provedores internos de IA (chaves para modelos que o CRM chama) é uma integração diferente de um assistente externo acessando o CRM via MCP.
+
+### Variante Railway
+A mesma pasta contém um entrypoint Node HTTP sem dependências externas, com `GET /health` e `POST /mcp`. Configure um serviço exclusivamente para esta pasta, raiz `/integrations/multi-mcp`, Dockerfile local ou comando `npm start`, healthcheck `/health`. Não altere os serviços existentes. Sem variáveis de autenticação a rota MCP rejeita toda chamada (401). Não copie credenciais de produção: homologar antes de habilitar.

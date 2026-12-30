@@ -7,6 +7,7 @@ export const routes:Routes=[
   {path:'revisao/login',pathMatch:'full',redirectTo:'entrar'},
   {path:'revisao/cadastro',loadComponent:()=>import('./features/review-signup').then(m=>m.ReviewSignupPage),title:'Cadastro de teste | NWL Tech CRM'},
   {path:'revisao',pathMatch:'full',redirectTo:'painel'},
+  {path:'mcp/autorizar',loadComponent:()=>import('./features/mcp-consent').then(m=>m.McpConsentPage),title:'Autorizar integração | NWL Tech CRM'},
   {path:'entrar',loadComponent:()=>import('./features/login').then(m=>m.LoginPage),title:'Entrar | NWL Tech CRM'},
   {path:'',canActivate:[authenticated],loadComponent:()=>import('./layout/shell').then(m=>m.Shell),children:[
     {path:'painel',loadComponent:()=>import('./features/overview').then(m=>m.OverviewPage),title:'Visão geral | NWL Tech CRM'},

@@ -85,3 +85,18 @@ Adicionar cards e gestão de credenciais no painel IA do CRM para selecionar pro
 
 ### Variante Railway
 A mesma pasta contém um entrypoint Node HTTP sem dependências externas, com `GET /health` e `POST /mcp`. Configure um serviço exclusivamente para esta pasta, raiz `/integrations/multi-mcp`, Dockerfile local ou comando `npm start`, healthcheck `/health`. Não altere os serviços existentes. Sem variáveis de autenticação a rota MCP rejeita toda chamada (401). Não copie credenciais de produção: homologar antes de habilitar.
+
+## OAuth e painel Ajustes (refatoração)
+A tela separa **assistentes externos que acessam o CRM** e **servidores externos cadastrados para futura utilização pelo CRM**. O segundo registro é apenas uma preferência por empresa; não executa ferramentas, não envia dados e não abre URLs fornecidas pelo usuário. Não é a configuração das chaves de modelos de IA.
+
+OAuth usa client ID cadastrado manualmente pelo proprietário, consentimento autenticado no CRM, authorization code de uso único com PKCE S256, escopos `status:read` e `profile:read` (apenas perfil público cadastrado, não catálogo interno), access token de uma hora e refresh token rotativo com vencimento máximo de 30 dias. O banco armazena somente hashes dos tokens. Revogar o cadastro invalida os tokens. Cada token e client ID pertence à empresa autenticada; o usuário não pode escolher tenant por parâmetro. Sem mensagens, histórico de clientes ou escrita. Não há DCR, CIMD, SSO externo ou encaminhamento do token privado da Dot. A opção de cliente OAuth deve permitir Client ID próprio e PKCE sem segredo. Nenhuma conexão de terceiros é automaticamente autorizada. Não inclua credenciais em URLs ou commits.
+
+Configuração (ambiente de homologação, depois de aprovar as migrações V7 e V8):
+- Backend Java privado: `CRM_MCP_OAUTH_ENABLED=true`, `CRM_MCP_OAUTH_ISSUER=https://<domínio público do MCP>` (sem /mcp ou barra final).
+- Serviço Node MCP: `NWL_MCP_OAUTH_ENABLED=true`, `NWL_MCP_OAUTH_ISSUER` igual ao issuer acima, `CRM_OAUTH_FRONTEND_ORIGIN=https://<origem pública do CRM>`, `CRM_OAUTH_BACKEND_ORIGIN=http://<domínio privado Railway do Java>:8080`.
+- A rota de consentimento pública é `/mcp/autorizar` no frontend, mas a autorização exige a sessão do CRM, proprietário/master e CSRF.
+- Metadados `/.well-known/oauth-protected-resource/mcp` e `/.well-known/oauth-authorization-server`; autorização `/authorize`, token `/token`. OAuth usa o recurso exato `<issuer>/mcp` nas solicitações. O backend Java continua privado.
+- Para Claude (conector manual), retorne em `https://claude.ai/api/mcp/auth_callback`; Gemini CLI pode usar `http://localhost:7777/oauth/callback` ou seu retorno local cadastrado. Para Grok/ChatGPT/outros, confirme o retorno específico e se a interface aceita cliente manual. Não declarar compatibilidade ponta a ponta sem teste no cliente real.
+- Testar apenas dados fictícios em homologação; não autorizar escopos ou clientes reais sem autorização do proprietário. Se os flags estiverem desligados, rotas OAuth são bloqueadas e a conexão antiga da Dot continua independente.
+
+Referências oficiais: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization ; https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp ; https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server ; https://docs.grok.com/build/agents-window/mcp .

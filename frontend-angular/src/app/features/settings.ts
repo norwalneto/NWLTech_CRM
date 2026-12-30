@@ -5,11 +5,13 @@ import {Api,Company,RecordValue,Session,readableError} from '../core/api';
 import {Icon} from '../core/icon';
 import {CompanyProfile} from '../core/company-profile';
 import {BusinessCatalogPage} from './business-catalog';
+import {McpInboundPage} from './mcp-inbound';
+import {McpOutboundPage} from './mcp-outbound';
 interface WhatsAppConfig {sucesso:boolean;webhook:string;phone_number_id:string;waba_id:string;configurados?:Record<string,boolean>;do_ambiente?:string[];canal_ativo?:string;coexistencia?:{disponivel:boolean;conectado:boolean;vinculado:boolean;autorizado:boolean;telefone?:string;nome_verificado?:string};integracao_real_habilitada:boolean;conectado:boolean;recebimento_ativo?:boolean;canal_revisao_disponivel?:boolean;canal_revisao_provisionado?:boolean;}
-@Component({imports:[ReactiveFormsModule,RouterLink,Icon,BusinessCatalogPage],templateUrl:'./settings.html'})
+@Component({imports:[ReactiveFormsModule,RouterLink,Icon,BusinessCatalogPage,McpInboundPage,McpOutboundPage],templateUrl:'./settings.html'})
 export class SettingsPage{
   private readonly api=inject(Api);private readonly session=inject(Session);private readonly router=inject(Router);private readonly fb=inject(FormBuilder);
-  protected readonly master=this.session.master;protected readonly reviewer=computed(()=>this.session.account()?.revisao===true);protected readonly canEditCompany=computed(()=>!this.reviewer()&&['admin','owner','empresa'].includes(this.session.account()?.papel??''));protected readonly reviewConfirm=signal(false);protected readonly profile=inject(CompanyProfile);protected readonly company=this.profile.company;protected readonly wa=signal<WhatsAppConfig|null>(null);
+  protected readonly master=this.session.master;protected readonly reviewer=computed(()=>this.session.account()?.revisao===true);protected readonly canEditCompany=computed(()=>!this.reviewer()&&['admin','owner','empresa'].includes(this.session.account()?.papel??''));protected readonly canManageMcp=computed(()=>!this.reviewer()&&['admin','owner'].includes(this.session.account()?.papel??''));protected readonly reviewConfirm=signal(false);protected readonly profile=inject(CompanyProfile);protected readonly company=this.profile.company;protected readonly wa=signal<WhatsAppConfig|null>(null);
   protected readonly companyError=signal('');protected readonly waError=signal('');protected readonly passwordError=signal('');protected readonly status=signal('');
   protected readonly busy=signal(false);protected readonly changing=signal(false);protected readonly action=signal('');
   protected readonly companyForm=this.fb.nonNullable.group({nome:['',Validators.required],descricao:[''],website:[''],email_publico:['',Validators.email],telefone_publico:[''],cidade:[''],documento:['']});

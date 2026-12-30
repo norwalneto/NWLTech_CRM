@@ -1,0 +1,41 @@
+@if(canManage()){
+<section class="panel section-card">
+  <div class="section-heading"><div><p class="eyebrow green">MCP · SERVIDORES EXTERNOS</p><h2>Ferramentas que o CRM poderá utilizar</h2></div><span class="feature-icon"><crm-icon name="settings"/></span></div>
+  <p class="muted">Cadastre o endereço público de um servidor MCP e escolha sua preferência. O cadastro e a seleção não enviam informações, não testam a conexão e não autorizam o uso de ferramentas.</p>
+  <div class="notice"><strong>Conexões ainda desativadas.</strong> O suporte a autenticação, permissões e execução de ferramentas será uma etapa separada. Não informe tokens, chaves ou segredos no endereço.</div>
+  @if(error()){<p class="notice error" role="alert">{{error()}}</p>}
+  @if(info()){<p class="notice success" role="status">{{info()}}</p>}
+  @if(registry();as data){
+    <div class="metadata-grid"><div><span>MCP preferido</span><strong>{{selected()?.nome||'Nenhum selecionado'}}</strong></div><div><span>Execução de ferramentas</span><strong>Desativada</strong></div></div>
+    <div class="actions">
+      <button type="button" class="primary" (click)="start()" [disabled]="showEditor()||busy()||data.registros.length>=30">Cadastrar MCP</button>
+      @if(selected()){<button type="button" class="secondary" (click)="clear()" [disabled]="busy()||showEditor()">Limpar seleção</button>}
+    </div>
+    @if(showEditor()){
+      <form class="form-grid mcp-editor" [formGroup]="form" (ngSubmit)="save()">
+        <div class="span-two section-heading"><h3>{{editing()?'Editar MCP':'Novo MCP'}}</h3><button type="button" class="secondary" (click)="cancel()" [disabled]="busy()">Cancelar</button></div>
+        <div class="span-two"><label for="outbound-mcp-name">Nome *</label><input id="outbound-mcp-name" formControlName="nome" maxlength="100" placeholder="Ex.: ferramenta de pesquisa"/></div>
+        <div class="span-two"><label for="outbound-mcp-url">Endpoint MCP (HTTPS) *</label><input id="outbound-mcp-url" type="url" formControlName="url" maxlength="1500" spellcheck="false" autocomplete="off" placeholder="https://servidor.example.com/mcp"/></div>
+        <div class="span-two actions"><button type="submit" class="primary" [disabled]="form.invalid||busy()">{{busy()?'Salvando…':'Salvar cadastro'}}</button></div>
+      </form>
+    }
+    <div class="mcp-items">
+      @for(item of data.registros;track item.id){
+        <article class="mcp-item">
+          <div class="mcp-row"><strong>{{item.nome}}</strong><span class="badge" [class.green]="item.selecionado">{{item.selecionado?'Preferido':'Não selecionado'}}</span></div>
+          <p class="muted small">{{item.url}}</p>
+          <p class="small muted">Não conectado · endereço ainda não validado por comunicação de rede</p>
+          <div class="actions">
+            @if(!item.selecionado){<button type="button" class="secondary" (click)="select(item.id)" [disabled]="busy()||showEditor()">Selecionar</button>}
+            <button type="button" class="secondary" (click)="start(item)" [disabled]="busy()||showEditor()">Editar</button>
+            @if(pendingRemove()===item.id){<button type="button" class="danger" (click)="remove(item.id)" [disabled]="busy()">Confirmar remoção</button><button type="button" class="secondary" (click)="pendingRemove.set(null)" [disabled]="busy()">Cancelar</button>}
+            @else{<button type="button" class="danger quiet" (click)="pendingRemove.set(item.id)" [disabled]="busy()||showEditor()">Remover</button>}
+          </div>
+        </article>
+      }@empty{<p class="muted">Nenhum MCP cadastrado. Use o botão Cadastrar MCP para adicionar um servidor.</p>}
+    </div>
+    <p class="muted small">{{data.registros.length}} de 30 servidores · configuração privada desta empresa.</p>
+  }@else if(busy()){<p class="muted">Carregando MCPs…</p>}
+  @else{<button type="button" class="secondary" (click)="load()">Tentar novamente</button>}
+</section>
+}

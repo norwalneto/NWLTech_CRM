@@ -80,3 +80,5 @@ test('Dot credential only forwarded to its exact endpoint',async()=>{
  await call('/api/leads',{headers:{'x-nwl-dot-token':'fixture'}});
  assert.equal(last.headers['x-nwl-dot-token'],undefined);
 });
+
+test('OAuth private transport routes blocked by public CRM gateway',async()=>{assert.equal((await call('/api/mcp/oauth/token')).status,404);assert.equal((await call('/api/mcp/oauth/resource')).status,404);assert.equal((await call('/mcp/autorizar')).status,200);});

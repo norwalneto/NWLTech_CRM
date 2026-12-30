@@ -1,0 +1,8 @@
+<section class="panel section-card stack"><p class="eyebrow green">NWL TECH CRM · AUTORIZAÇÃO</p><h1>Conectar assistente</h1>
+  @if(error()){<p class="notice error" role="alert">{{error()}}</p>}
+  @if(preview();as p){<h2>{{p.label}}</h2><p>Este aplicativo solicita acesso aos dados da sua empresa. Confirme apenas se você iniciou a conexão no assistente.</p>
+  <div class="notice"><strong>Permissões solicitadas</strong><ul>@if(p.scopes.includes('status:read')){<li>Consultar estado da conexão</li>}@if(p.scopes.includes('profile:read')){<li>Consultar perfil público da empresa</li>}</ul><p>Sem acesso a conversas, clientes, mensagens, preços privados ou alterações.</p></div>
+  <p class="muted consent-dest">Destino autorizado: {{p.redirectUri}}</p>
+  <div class="actions"><button class="primary" type="button" [disabled]="busy()" (click)="decide('allow')">Autorizar acesso</button><button class="secondary" type="button" [disabled]="busy()" (click)="decide('deny')">Recusar</button></div>
+  }@else if(busy()){<p class="muted">Verificando solicitação…</p>}@else{<a class="secondary" routerLink="/ajustes">Voltar para o CRM</a>}
+</section>

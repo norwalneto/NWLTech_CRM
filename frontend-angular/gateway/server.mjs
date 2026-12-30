@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {pipeline} from 'node:stream';
 
 const WEBHOOKS=new Set(['/webhook','/api/webhook/whatsapp','/api/webhooks/whatsapp/empresas','/revisao/webhook']);
-const SPA=new Set(['/','/login','/entrar','/cadastro-empresa','/recuperar','/revisao','/revisao/','/revisao/login','/revisao/cadastro','/painel','/pipeline','/clientes','/atendimento','/modelos','/tarefas','/conectar-whatsapp','/whatsapp/conectar','/ajustes','/inteligencia','/buscador']);
+const SPA=new Set(['/','/login','/entrar','/cadastro-empresa','/recuperar','/revisao','/revisao/','/revisao/login','/revisao/cadastro','/painel','/pipeline','/clientes','/atendimento','/modelos','/tarefas','/conectar-whatsapp','/whatsapp/conectar','/ajustes','/mcp/autorizar','/inteligencia','/buscador']);
 const LEGAL=new Set(['/privacidade','/exclusao-de-dados','/termos']);
 const EMBED=new Set(['/conectar-whatsapp','/whatsapp/conectar']);
 const HOP=new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade','proxy-connection']);
@@ -92,6 +92,8 @@ export function createGateway(config){
     // Railway's health probe may use another internal Host; no other public routes allow it.
     if(String(req.headers.host??'').toLowerCase()!==config.publicOrigin.host.toLowerCase())return json(res,421,'Host não permitido.');
     if(WEBHOOKS.has(path)){if(!['GET','POST'].includes(req.method))return json(res,405,'Método não permitido.');return proxy(req,res,config,path,true);}
+    // OAuth token/resource are reachable only from the private MCP transport, never via this public gateway.
+    if(path.startsWith('/api/mcp/oauth/'))return json(res,404,'Página não encontrada.');
     if(path.startsWith('/api/')||path.startsWith('/revisao/api/')){
       if(req.headers.origin!==undefined&&req.headers.origin!==config.publicOrigin.origin)return json(res,403,'Origem não permitida.');
       if(String(req.headers['sec-fetch-site']??'').toLowerCase()==='cross-site'&&!['GET','HEAD','OPTIONS'].includes(req.method))return json(res,403,'Origem não permitida.');

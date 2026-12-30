@@ -20,7 +20,7 @@ export class LoginPage{
   protected async submit():Promise<void>{
     if(this.form.invalid){this.form.markAllAsTouched();return;}
     this.busy.set(true);this.error.set('');
-    try{const {email,senha}=this.form.getRawValue();await this.session.login(email.trim(),senha);await this.router.navigateByUrl('/painel');}
+    try{const {email,senha}=this.form.getRawValue();await this.session.login(email.trim(),senha);const next=this.route.snapshot.queryParamMap.get('mcp_return');await this.router.navigateByUrl(next?.startsWith('/mcp/autorizar?')&&next.length<=6000?next:'/painel');}
     catch(e){this.error.set(readableError(e));}finally{this.form.controls.senha.reset();this.busy.set(false);}
   }
 }

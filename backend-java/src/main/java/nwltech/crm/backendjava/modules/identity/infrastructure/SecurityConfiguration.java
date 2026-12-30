@@ -26,9 +26,11 @@ public class SecurityConfiguration{
             .httpBasic(AbstractHttpConfigurer::disable).formLogin(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable)
             .requestCache(AbstractHttpConfigurer::disable)
             .csrf(c->c.csrfTokenRepository(csrf).csrfTokenRequestHandler(handler)
-                .ignoringRequestMatchers("/api/dot/v1","/webhook","/api/webhook/**","/api/webhooks/whatsapp/empresas","/revisao/webhook","/api/auth/login","/api/auth/codigo","/api/auth/confirmar","/api/auth/registrar","/revisao/api/auth/login","/revisao/api/auth/codigo","/revisao/api/auth/confirmar","/revisao/api/auth/registrar","/api/empresas/convites/aceitar"))
+                .ignoringRequestMatchers("/api/mcp/oauth/token","/api/mcp/oauth/resource","/api/dot/v1","/webhook","/api/webhook/**","/api/webhooks/whatsapp/empresas","/revisao/webhook","/api/auth/login","/api/auth/codigo","/api/auth/confirmar","/api/auth/registrar","/revisao/api/auth/login","/revisao/api/auth/codigo","/revisao/api/auth/confirmar","/revisao/api/auth/registrar","/api/empresas/convites/aceitar"))
             .authorizeHttpRequests(r->r
-                .requestMatchers(HttpMethod.POST,"/api/dot/v1").permitAll()
+                .requestMatchers(HttpMethod.POST,"/api/dot/v1","/api/mcp/oauth/token","/api/mcp/oauth/resource").permitAll()
+                .requestMatchers("/api/empresa/mcp-externos","/api/empresa/mcp-externos/**").hasAnyRole("MASTER","OWNER")
+                .requestMatchers("/api/mcp/clients","/api/mcp/clients/**","/api/mcp/consent","/api/mcp/consent/**").hasAnyRole("MASTER","OWNER")
                 .requestMatchers("/","/readyz","/webhook","/api/webhook/**","/api/webhooks/whatsapp/empresas","/revisao/webhook").permitAll()
                 .requestMatchers("/api/auth/opcoes","/api/auth/login","/api/auth/codigo","/api/auth/confirmar","/api/auth/registrar",
                     "/revisao/api/auth/opcoes","/revisao/api/auth/login","/revisao/api/auth/codigo","/revisao/api/auth/confirmar","/revisao/api/auth/registrar",

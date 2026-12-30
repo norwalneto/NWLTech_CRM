@@ -1,0 +1,25 @@
+<section class="panel section-card stack">
+  <div class="section-heading"><div><p class="eyebrow green">MCP · ACESSO AO CRM</p><h2>Assistentes externos</h2></div><span class="feature-icon"><crm-icon name="shield"/></span></div>
+  <p class="muted">Autorize Claude, Gemini, Grok, ChatGPT ou outro cliente MCP a consultar somente as informações que você liberar. Esta integração não envia WhatsApp nem dá acesso a conversas.</p>
+  @if(error()){<p class="notice error" role="alert">{{error()}}</p>}
+  @if(notice()){<p class="notice success" role="status">{{notice()}}</p>}
+  @if(state();as s){
+    <div class="metadata-grid"><div><span>Servidor OAuth</span><strong>{{s.enabled?'Disponível':'Aguardando ativação do ambiente'}}</strong></div><div><span>Transporte</span><strong>Streamable HTTP + PKCE</strong></div></div>
+    @if(s.endpoint){<div><label for="mcp-endpoint">Endereço do servidor MCP</label><input id="mcp-endpoint" class="mcp-url" readonly [value]="s.endpoint"/><small class="muted">Use o endereço no conector e registre a URL de retorno exata do aplicativo.</small></div>}
+    @if(!s.enabled){<p class="notice"><crm-icon name="shield"/> O acesso externo permanece desligado até a configuração segura do ambiente.</p>}
+    <div class="separator"></div><h3>Cadastrar assistente</h3>
+    <form class="form-grid" [formGroup]="form" (ngSubmit)="add()">
+      <div><label for="mcp-provider">Assistente</label><select id="mcp-provider" formControlName="provider"><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="grok">Grok</option><option value="chatgpt">ChatGPT</option><option value="other">Outro cliente MCP</option></select></div>
+      <div><label for="mcp-label">Nome da conexão</label><input id="mcp-label" formControlName="label" maxlength="80" placeholder="Ex. Claude da empresa"/></div>
+      <div class="span-two"><label for="mcp-redirect">URL de retorno OAuth</label><input id="mcp-redirect" formControlName="redirectUri" type="url" maxlength="1000" placeholder="https://cliente.exemplo/callback"/><small class="muted">Use o retorno exato do cliente: HTTPS, ou HTTP local com porta fixa para aplicativos de terminal. O cliente precisa aceitar Client ID manual e PKCE S256, sem segredo.</small></div>
+      <div class="span-two"><p class="eyebrow">PERMISSÕES</p><label class="mcp-permission"><input type="checkbox" formControlName="status"/> Estado da conexão (somente leitura)</label><label class="mcp-permission"><input type="checkbox" formControlName="profile"/> Perfil público da empresa (somente leitura)</label></div>
+      <div class="actions span-two"><button class="primary" type="submit" [disabled]="!s.enabled||busy()||form.invalid">Cadastrar conexão</button><button class="secondary" type="button" (click)="load()" [disabled]="busy()">Atualizar</button></div>
+    </form>
+    <div class="separator"></div><h3>Conexões cadastradas</h3>
+    @for(c of s.clients;track c.id){
+      <div class="integration-card mcp-row"><span class="feature-icon"><crm-icon name="spark"/></span><div><strong>{{c.label}} · {{c.provider}}</strong><p>{{c.active?(c.lastAuthorizedAt?'Autorizado anteriormente':'Aguardando consentimento'):'Revogado'}}</p><p class="mcp-meta">Client ID: {{c.id}}</p><p class="mcp-meta">Permissões: {{c.scopes}}</p>@if(c.lastAuthorizedAt){<p class="mcp-meta">Última autorização: {{c.lastAuthorizedAt*1000|date:'dd/MM/yyyy HH:mm'}}</p>}</div>
+      @if(c.active){@if(confirming()===c.id){<div class="actions"><button type="button" class="danger" [disabled]="busy()" (click)="revoke(c.id)">Confirmar revogação</button><button type="button" class="secondary" (click)="confirming.set('')">Cancelar</button></div>}@else{<button type="button" class="secondary" (click)="confirming.set(c.id)">Revogar acesso</button>}}
+      </div>
+    }@empty{<p class="muted">Nenhum assistente cadastrado.</p>}
+  }@else if(!error()){<p class="muted">Carregando conexões…</p>}
+</section>

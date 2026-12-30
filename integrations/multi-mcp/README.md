@@ -100,3 +100,14 @@ Configuração (ambiente de homologação, depois de aprovar as migrações V7 e
 - Testar apenas dados fictícios em homologação; não autorizar escopos ou clientes reais sem autorização do proprietário. Se os flags estiverem desligados, rotas OAuth são bloqueadas e a conexão antiga da Dot continua independente.
 
 Referências oficiais: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization ; https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp ; https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server ; https://docs.grok.com/build/agents-window/mcp .
+
+## Permissões operacionais ampliadas
+O proprietário pode escolher **Acesso operacional completo** na tela de registro. A seleção apenas configura os escopos permitidos para a conexão; o assistente ainda precisa iniciar OAuth e o titular precisa consentir. Autorizações existentes não são ampliadas automaticamente.
+
+- `crm:read`: consultar painel, leads e etapas, tarefas, perfil e catálogo da empresa.
+- `crm:write`: cadastrar/alterar leads e tarefas; registrar etapas confirmadas e alterar informações do perfil. Não acessa senhas, credenciais administrativas ou contas de outras empresas. Não apaga registros nem negocia pagamentos.
+- `whatsapp:read`: consultar status, conversas e histórico paginado. Os dados consultados poderão ser usados pelo provedor de IA. Não expõe credenciais Meta, identificadores Meta ou telefone de destino.
+- `whatsapp:write`: responder novo contato elegível a partir do consentimento e encaminhar casos ao responsável. Não envia mensagens proativas, campanhas ou duplicadas. A operação valida janela de 24h, última mensagem textual, pausas e atendimento humano; bloqueia envio ao detectar automação Dot/API em atividade. Orçamento, fechamento e contato do gerente do posto seguem com Norwal. Um registro persistente evita repetição do envio mesmo se o resultado da Meta for incerto.
+- O servidor não executa atendimentos sozinho: cada chamada parte do cliente MCP. Não foi conectado a uma IA externa durante os testes.
+
+As novas migrações V9 e V10 preservam o horário original de autorização e registram tentativas de resposta sem conteúdo de mensagem. Revogação cancela novos acessos. As chaves individuais/escopos do transporte legado e o módulo privado Dot não são expandidos. Os quatro novos escopos funcionam apenas no transporte OAuth.

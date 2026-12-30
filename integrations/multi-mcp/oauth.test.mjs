@@ -40,3 +40,42 @@ test('token transport only forwards valid form to same private endpoint',async()
     assert.equal((await worker.fetch(tokenReq('client_id=x&grant_type=authorization_code'),env)).status,200);assert.equal(calls,1);
   }finally{globalThis.fetch=original;}
 });
+
+test('permission expansion advertises operations only for the consented OAuth scopes; forwards typed args',async()=>{
+  const original=globalThis.fetch, calls=[];
+  globalThis.fetch=async(url,opts)=>{
+    const data=JSON.parse(opts.body);calls.push(data);
+    return Response.json(data.operation==='session'?{scopes:['crm:read','crm:write','whatsapp:read','whatsapp:write']}:{success:true});
+  };
+  try{
+    const call=(method,params={})=>worker.fetch(new Request(base+'/mcp',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:2,method,params})}),env);
+    const tools=(await (await call('tools/list')).json()).result.tools;
+    assert.ok(tools.some(x=>x.name==='painel_crm'&&x.annotations.readOnlyHint));
+    assert.ok(tools.some(x=>x.name==='atualizar_lead'&&!x.annotations.readOnlyHint));
+    assert.ok(tools.some(x=>x.name==='whatsapp_responder'&&x.annotations.openWorldHint&&!x.annotations.idempotentHint));
+    assert.ok(!tools.some(x=>x.name==='status_crm'));
+    const ok=await (await call('tools/call',{name:'listar_leads',arguments:{limite:5,apenas_sem_site:true}})).json();
+    assert.equal(ok.result.isError,false);
+    assert.deepEqual(calls.at(-1),{operation:'listar_leads',arguments:{limite:5,apenas_sem_site:true}});
+    for(const bad of [{limite:100},{apenas_sem_site:'true'},{empresa_id:'another'},{token:'forbidden'}]){
+      const rejected=await (await call('tools/call',{name:'listar_leads',arguments:bad})).json();assert.ok(rejected.error);
+    }
+    assert.equal(calls.filter(x=>x.operation==='listar_leads').length,1);
+  }finally{globalThis.fetch=original;}
+});
+
+test('a write error is returned as a tool error and never retried',async()=>{
+  const original=globalThis.fetch,calls=[];
+  globalThis.fetch=async(url,opts)=>{const data=JSON.parse(opts.body);calls.push(data.operation);return data.operation==='session'?Response.json({scopes:['whatsapp:write']}):Response.json({detail:'Envio não confirmado. Não repita.'},{status:409});};
+  try{const r=await worker.fetch(new Request(base+'/mcp',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'whatsapp_responder',arguments:{conversa_id:'10000000-0000-4000-8000-000000000001',ultimo_id:1,mensagem:'Oi'}}})}),env);
+    const result=(await r.json()).result;assert.equal(result.isError,true);assert.match(result.content[0].text,/Não repita/);assert.deepEqual(calls,['session','wa_responder']);
+  }finally{globalThis.fetch=original;}
+});
+
+test('single-resource compatibility never accepts another audience',async()=>{
+  const p=new URLSearchParams({response_type:'code',client_id:'fake',redirect_uri:'https://example.invalid/callback',scope:'status:read',state:'state',code_challenge:'x'.repeat(43),code_challenge_method:'S256'});
+  let r=await worker.fetch(new Request(base+'/authorize?'+p),env);
+  assert.equal(r.status,303);assert.equal(new URL(r.headers.get('location')).searchParams.get('resource'),base+'/mcp');
+  p.set('resource','https://wrong.example.invalid/mcp');
+  r=await worker.fetch(new Request(base+'/authorize?'+p),env);assert.equal(r.status,400);
+});

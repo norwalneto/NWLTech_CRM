@@ -19,11 +19,13 @@ import nwltech.crm.backendjava.shared.web.CrmException;
 public class McpOAuthService {
     private final JdbcTemplate db;
     private final CompanyProfileService profiles;
+    private final McpBusinessTools business;
+    private final McpWhatsAppTools whatsapp;
     private final boolean enabled;
     private final String issuer;
     private static final int ACCESS_TTL=3600, REFRESH_TTL=30*86400, CODE_TTL=180;
-    public McpOAuthService(JdbcTemplate db, CompanyProfileService profiles,@Value("${crm.mcp.oauth.enabled:false}")boolean enabled,@Value("${crm.mcp.oauth.issuer:}")String issuer){
-        this.db=db;this.profiles=profiles;this.enabled=enabled;
+    public McpOAuthService(JdbcTemplate db, CompanyProfileService profiles,McpBusinessTools business,McpWhatsAppTools whatsapp,@Value("${crm.mcp.oauth.enabled:false}")boolean enabled,@Value("${crm.mcp.oauth.issuer:}")String issuer){
+        this.db=db;this.profiles=profiles;this.business=business;this.whatsapp=whatsapp;this.enabled=enabled;
         this.issuer=issuer==null?"":issuer;
         if(enabled){URI u=URI.create(this.issuer);if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||!u.getPath().isEmpty())throw new IllegalArgumentException("MCP OAuth issuer inválido");}
     }
@@ -99,19 +101,19 @@ public class McpOAuthService {
     @Transactional public Map<String,Object> token(Map<String,String> p){
         requireEnabled();resource(val(p,"resource"));
         String client=val(p,"client_id"),type=val(p,"grant_type");Map<String,Object> c=lockClient(client);
-        String user,scope,oldId=null;long refreshExpires;
+        String user,scope,oldId=null;long refreshExpires,authorizedAt;
         if("authorization_code".equals(type)){
             String code=val(p,"code");if(!OAuthRules.opaque(code)||!c.get("redirect_uri").equals(val(p,"redirect_uri")))throw invalidGrant();
             var rows=db.queryForList("SELECT * FROM crm_v2_mcp_codes WHERE code_hash=? AND client_id=? FOR UPDATE",OAuthRules.hash(code),client);
             if(rows.size()!=1)throw invalidGrant();var row=rows.getFirst();
             if(num(row.get("expires_at"))<=now()||!OAuthRules.pkce(val(p,"code_verifier"),(String)row.get("challenge")))throw invalidGrant();
             user=(String)row.get("user_id");scope=(String)row.get("scopes");
-            db.update("DELETE FROM crm_v2_mcp_codes WHERE code_hash=?",OAuthRules.hash(code));refreshExpires=now()+REFRESH_TTL;
+            db.update("DELETE FROM crm_v2_mcp_codes WHERE code_hash=?",OAuthRules.hash(code));refreshExpires=now()+REFRESH_TTL;authorizedAt=num(row.get("expires_at"))-CODE_TTL;
         }else if("refresh_token".equals(type)){
             String refresh=val(p,"refresh_token");if(!OAuthRules.opaque(refresh))throw invalidGrant();
             var rows=db.queryForList("SELECT * FROM crm_v2_mcp_grants WHERE refresh_hash=? AND client_id=? FOR UPDATE",OAuthRules.hash(refresh),client);
             if(rows.size()!=1||num(rows.getFirst().get("refresh_expires"))<=now())throw invalidGrant();
-            var row=rows.getFirst();user=(String)row.get("user_id");scope=(String)row.get("scopes");oldId=(String)row.get("id");refreshExpires=num(row.get("refresh_expires"));
+            var row=rows.getFirst();user=(String)row.get("user_id");scope=(String)row.get("scopes");oldId=(String)row.get("id");refreshExpires=num(row.get("refresh_expires"));authorizedAt=num(row.get("authorized_at"));
             if(!val(p,"scope").isBlank()){String requested=OAuthRules.scopes(val(p,"scope"));if(!OAuthRules.includes(scope,requested))throw invalidGrant();scope=requested;}
         }else throw CrmException.invalid("unsupported_grant_type");
         requireActiveUser(user,(String)c.get("company_id"));
@@ -119,19 +121,25 @@ public class McpOAuthService {
         String access=OAuthRules.randomToken(),refresh=OAuthRules.randomToken();
         if(oldId!=null)db.update("DELETE FROM crm_v2_mcp_grants WHERE id=?",oldId);
         db.update("DELETE FROM crm_v2_mcp_grants WHERE client_id=? AND refresh_expires<?",client,now());
-        db.update("INSERT INTO crm_v2_mcp_grants(id,client_id,user_id,access_hash,refresh_hash,scopes,access_expires,refresh_expires) VALUES(?,?,?,?,?,?,?,?)",UUID.randomUUID().toString(),client,user,OAuthRules.hash(access),OAuthRules.hash(refresh),scope,now()+ACCESS_TTL,refreshExpires);
+        db.update("INSERT INTO crm_v2_mcp_grants(id,client_id,user_id,access_hash,refresh_hash,scopes,access_expires,refresh_expires,authorized_at) VALUES(?,?,?,?,?,?,?,?,?)",UUID.randomUUID().toString(),client,user,OAuthRules.hash(access),OAuthRules.hash(refresh),scope,now()+ACCESS_TTL,refreshExpires,authorizedAt);
         db.update("UPDATE crm_v2_mcp_clients SET last_authorized_at=? WHERE id=?",now(),client);
         return Map.of("access_token",access,"refresh_token",refresh,"token_type","Bearer","expires_in",ACCESS_TTL,"scope",scope);
     }
-    public Object resourceAccess(String authorization,String op){
+    public Object resourceAccess(String authorization,String op){return resourceAccess(authorization,op,Map.of());}
+    public Object resourceAccess(String authorization,String op,Map<String,Object> arguments){
         requireEnabled();
         if(authorization==null||!authorization.startsWith("Bearer ")||!OAuthRules.opaque(authorization.substring(7)))throw CrmException.unauthorized();
-        var rows=db.queryForList("SELECT g.scopes,g.user_id,c.company_id FROM crm_v2_mcp_grants g JOIN crm_v2_mcp_clients c ON g.client_id=c.id JOIN crm_v2_users u ON g.user_id=u.id AND u.company_id=c.company_id WHERE g.access_hash=? AND g.access_expires>? AND c.active=TRUE AND u.active=TRUE AND u.role IN ('master','owner') AND (u.expires_at IS NULL OR u.expires_at>?)",OAuthRules.hash(authorization.substring(7)),now(),now());
+        var rows=db.queryForList("SELECT g.scopes,g.user_id,g.authorized_at,c.company_id FROM crm_v2_mcp_grants g JOIN crm_v2_mcp_clients c ON g.client_id=c.id JOIN crm_v2_users u ON g.user_id=u.id AND u.company_id=c.company_id WHERE g.access_hash=? AND g.access_expires>? AND c.active=TRUE AND u.active=TRUE AND u.role IN ('master','owner') AND (u.expires_at IS NULL OR u.expires_at>?)",OAuthRules.hash(authorization.substring(7)),now(),now());
         if(rows.size()!=1)throw CrmException.unauthorized();
         var row=rows.getFirst();String scope=(String)row.get("scopes"),company=(String)row.get("company_id");
         if("session".equals(op))return Map.of("scopes",List.of(scope.split(" ")));
-        if("status".equals(op)&&OAuthRules.includes(scope,"status:read"))return Map.of("conectado",true,"acesso_mcp_externo","somente_leitura");
+        if("status".equals(op)&&OAuthRules.includes(scope,"status:read"))return Map.of("conectado",true,"acesso_mcp_externo",scope.contains(":write")?"operacoes_autorizadas":"somente_leitura");
         if("contexto_empresa".equals(op)&&OAuthRules.includes(scope,"profile:read"))return Map.of("perfil_publico",profiles.publicContext(company));
+        if(op==null||arguments==null)throw CrmException.invalid("Operação inválida.");
+        String required=McpBusinessTools.scopeFor(op);
+        if(required!=null&&OAuthRules.includes(scope,required))return business.execute(company,op,arguments);
+        required=McpWhatsAppTools.scopeFor(op);
+        if(required!=null&&OAuthRules.includes(scope,required))return whatsapp.execute(company,op,arguments,num(row.get("authorized_at")));
         throw CrmException.forbidden();
     }
 }

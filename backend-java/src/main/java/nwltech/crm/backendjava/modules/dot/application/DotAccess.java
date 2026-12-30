@@ -49,6 +49,11 @@ public class DotAccess {
         active=value;
     }
     public boolean active(){return configured()&&active;}
+    public boolean activeForCompany(String company){
+        if(!active()||company==null)return false;
+        return users.findByEmail(email).filter(u->u.account().master()&&u.usableAt(Instant.now().getEpochSecond()))
+            .map(u->company.equals(u.account().companyId())).orElse(false);
+    }
     public boolean canSend(){ return active()&&send&&(cutoffEpoch>0||testMode()&&testMinEpoch>0); }
     public long startAfter(){ return startAfter; }
     public synchronized void recordSent(){sent++;lastSent=Instant.now().getEpochSecond();}

@@ -1,7 +1,12 @@
 <section class="panel section-card stack"><p class="eyebrow green">NWL TECH CRM · AUTORIZAÇÃO</p><h1>Conectar assistente</h1>
   @if(error()){<p class="notice error" role="alert">{{error()}}</p>}
-  @if(preview();as p){<h2>{{p.label}}</h2><p>Este aplicativo solicita acesso aos dados da sua empresa. Confirme apenas se você iniciou a conexão no assistente.</p>
-  <div class="notice"><strong>Permissões solicitadas</strong><ul>@if(p.scopes.includes('status:read')){<li>Consultar estado da conexão</li>}@if(p.scopes.includes('profile:read')){<li>Consultar perfil público da empresa</li>}</ul><p>Sem acesso a conversas, clientes, mensagens, preços privados ou alterações.</p></div>
+  @if(diagnosticRedirect()){<div class="notice"><strong>Teste de retorno OAuth</strong><p>Copie a URL abaixo para cadastrar a conexão no CRM. Este teste não autentica nem concede acesso.</p><label for="oauth-return">URL de retorno recebida</label><input id="oauth-return" readonly [value]="diagnosticRedirect()"/></div><a class="secondary" routerLink="/ajustes">Voltar às integrações</a>}@else if(preview();as p){<h2>{{p.label}}</h2><p>Este aplicativo solicita acesso aos dados da sua empresa. Confirme apenas se você iniciou a conexão no assistente e deseja compartilhar com ele os dados consultados.</p>
+  <div class="notice"><strong>Permissões solicitadas</strong><ul>@if(p.scopes.includes('status:read')){<li>Consultar estado da conexão</li>}@if(p.scopes.includes('profile:read')){<li>Consultar perfil público da empresa</li>}
+  @if(p.scopes.includes('crm:read')){<li>Consultar clientes, painel, pipeline, tarefas e perfil comercial</li>}
+  @if(p.scopes.includes('crm:write')){<li>Criar e alterar registros operacionais do CRM</li>}
+  @if(p.scopes.includes('whatsapp:read')){<li>Consultar conversas e histórico do WhatsApp (inclui dados de clientes)</li>}
+  @if(p.scopes.includes('whatsapp:write')){<li>Responder novos clientes elegíveis e transferir atendimento ao responsável</li>}
+  </ul><p>Somente nesta empresa. Sem acesso a senhas, tokens, credenciais administrativas ou dados de outras empresas.</p></div>
   <p class="muted consent-dest">Destino autorizado: {{p.redirectUri}}</p>
   <div class="actions"><button class="primary" type="button" [disabled]="busy()" (click)="decide('allow')">Autorizar acesso</button><button class="secondary" type="button" [disabled]="busy()" (click)="decide('deny')">Recusar</button></div>
   }@else if(busy()){<p class="muted">Verificando solicitação…</p>}@else{<a class="secondary" routerLink="/ajustes">Voltar para o CRM</a>}

@@ -1,6 +1,6 @@
 <section class="panel section-card stack">
   <div class="section-heading"><div><p class="eyebrow green">MCP · ACESSO AO CRM</p><h2>Assistentes externos</h2></div><span class="feature-icon"><crm-icon name="shield"/></span></div>
-  <p class="muted">Autorize Claude, Gemini, Grok, ChatGPT ou outro cliente MCP a consultar somente as informações que você liberar. Esta integração não envia WhatsApp nem dá acesso a conversas.</p>
+  <p class="muted">Autorize Claude, Gemini, Grok, ChatGPT ou outro cliente MCP a usar o CRM da sua empresa. Você escolhe as permissões em cada conexão. Nenhuma senha, token ou credencial administrativa é compartilhada.</p>
   @if(error()){<p class="notice error" role="alert">{{error()}}</p>}
   @if(notice()){<p class="notice success" role="status">{{notice()}}</p>}
   @if(state();as s){
@@ -12,7 +12,13 @@
       <div><label for="mcp-provider">Assistente</label><select id="mcp-provider" formControlName="provider"><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="grok">Grok</option><option value="chatgpt">ChatGPT</option><option value="other">Outro cliente MCP</option></select></div>
       <div><label for="mcp-label">Nome da conexão</label><input id="mcp-label" formControlName="label" maxlength="80" placeholder="Ex. Claude da empresa"/></div>
       <div class="span-two"><label for="mcp-redirect">URL de retorno OAuth</label><input id="mcp-redirect" formControlName="redirectUri" type="url" maxlength="1000" placeholder="https://cliente.exemplo/callback"/><small class="muted">Use o retorno exato do cliente: HTTPS, ou HTTP local com porta fixa para aplicativos de terminal. O cliente precisa aceitar Client ID manual e PKCE S256, sem segredo.</small></div>
-      <div class="span-two"><p class="eyebrow">PERMISSÕES</p><label class="mcp-permission"><input type="checkbox" formControlName="status"/> Estado da conexão (somente leitura)</label><label class="mcp-permission"><input type="checkbox" formControlName="profile"/> Perfil público da empresa (somente leitura)</label></div>
+      <div class="span-two"><div class="section-heading"><p class="eyebrow">PERMISSÕES</p><button class="secondary" type="button" (click)="selectAll()">Acesso operacional completo</button></div><label class="mcp-permission"><input type="checkbox" formControlName="status"/> Estado da conexão (somente leitura)</label><label class="mcp-permission"><input type="checkbox" formControlName="profile"/> Perfil público da empresa (somente leitura)</label>
+        <label class="mcp-permission"><input type="checkbox" formControlName="crmRead"/> CRM: consultar painel, clientes, pipeline, tarefas e perfil comercial</label>
+        <label class="mcp-permission"><input type="checkbox" formControlName="crmWrite"/> CRM: criar e atualizar registros operacionais</label>
+        <label class="mcp-permission"><input type="checkbox" formControlName="waRead"/> WhatsApp: consultar conversas e histórico</label>
+        <label class="mcp-permission"><input type="checkbox" formControlName="waWrite"/> WhatsApp: responder novos clientes e encaminhar atendimento</label>
+        @if(form.controls.waRead.value||form.controls.waWrite.value){<p class="notice">O assistente externo poderá receber mensagens e dados pertinentes aos atendimentos consultados. A resposta não pode duplicar a Dot, enviar marketing ou negociar fechamento e orçamento.</p>}
+      </div>
       <div class="actions span-two"><button class="primary" type="submit" [disabled]="!s.enabled||busy()||form.invalid">Cadastrar conexão</button><button class="secondary" type="button" (click)="load()" [disabled]="busy()">Atualizar</button></div>
     </form>
     <div class="separator"></div><h3>Conexões cadastradas</h3>

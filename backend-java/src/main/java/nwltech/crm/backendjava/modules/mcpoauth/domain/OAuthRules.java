@@ -9,7 +9,7 @@ import nwltech.crm.backendjava.shared.web.CrmException;
 
 public final class OAuthRules {
     private OAuthRules() {}
-    public static final Set<String> SCOPES=Set.of("status:read","profile:read");
+    public static final Set<String> SCOPES=Set.of("status:read","profile:read","crm:read","crm:write","whatsapp:read","whatsapp:write");
     public static final Set<String> PROVIDERS=Set.of("claude","gemini","grok","chatgpt","other");
     private static final SecureRandom RANDOM=new SecureRandom();
     public static String randomToken(){byte[] bytes=new byte[32];RANDOM.nextBytes(bytes);return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}

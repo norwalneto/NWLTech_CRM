@@ -80,4 +80,20 @@ class McpOAuthFlowTests {
         mvc.perform(post("/api/mcp/oauth/resource").contentType(MediaType.APPLICATION_JSON).content("{\"operation\":\"status\"}")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/mcp/oauth/token").contentType(MediaType.APPLICATION_FORM_URLENCODED).param("resource",RESOURCE).param("client_id","wrong").param("grant_type","authorization_code")).andExpect(status().isBadRequest());
     }
+    @Test void expandedScopesDispatchOnlyOperationsForThisConsent()throws Exception{
+        Account a=account("owner"),b=account("owner");
+        String all="status:read profile:read crm:read crm:write whatsapp:read whatsapp:write";
+        String id=(String)service.register(a,Map.of("label","Grok fictício","provider","grok","redirectUri",REDIRECT,"scopes",all)).get("clientId");
+        Map<String,String> p=request(id);p.put("scope",all);
+        assertThrows(CrmException.class,()->service.preview(b,p));
+        String code=extract(service.consent(a,p).get("redirect"));
+        Map<String,Object> grant=service.token(exchange(id,code));
+        String bearer="Bearer "+grant.get("access_token");
+        assertNotNull(service.resourceAccess(bearer,"painel_crm",Map.of()));
+        assertNotNull(service.resourceAccess(bearer,"wa_status",Map.of()));
+        assertThrows(CrmException.class,()->service.resourceAccess(bearer,"mover_lead",Map.of("empresa_id",b.companyId(),"id",UUID.randomUUID().toString(),"status_kanban","NOVO")));
+        assertThrows(CrmException.class,()->service.resourceAccess(bearer,"wa_responder",Map.of("telefone","123","mensagem","Teste")));
+        assertThrows(CrmException.class,()->service.resourceAccess(bearer,"listar_credenciais",Map.of()));
+        service.revoke(a,id);assertThrows(CrmException.class,()->service.resourceAccess(bearer,"painel_crm"));
+    }
 }

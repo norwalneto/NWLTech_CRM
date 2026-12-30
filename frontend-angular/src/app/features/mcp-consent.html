@@ -6,6 +6,7 @@
   @if(p.scopes.includes('crm:write')){<li>Criar e alterar registros operacionais do CRM</li>}
   @if(p.scopes.includes('whatsapp:read')){<li>Consultar conversas e histórico do WhatsApp (inclui dados de clientes)</li>}
   @if(p.scopes.includes('whatsapp:write')){<li>Responder novos clientes elegíveis e transferir atendimento ao responsável</li>}
+  @if(p.scopes.includes('buscador:execute')){<li>Executar buscas Google Maps/Apify que podem gerar cobrança e importar leads (exclusivo master)</li>}
   </ul><p>Somente nesta empresa. Sem acesso a senhas, tokens, credenciais administrativas ou dados de outras empresas.</p></div>
   <p class="muted consent-dest">Destino autorizado: {{p.redirectUri}}</p>
   <div class="actions"><button class="primary" type="button" [disabled]="busy()" (click)="decide('allow')">Autorizar acesso</button><button class="secondary" type="button" [disabled]="busy()" (click)="decide('deny')">Recusar</button></div>

@@ -96,4 +96,24 @@ class McpOAuthFlowTests {
         assertThrows(CrmException.class,()->service.resourceAccess(bearer,"listar_credenciais",Map.of()));
         service.revoke(a,id);assertThrows(CrmException.class,()->service.resourceAccess(bearer,"painel_crm"));
     }
+    @Test void searchOnlyMasterRequiresFreshConsentAndExistingClientId() throws Exception {
+        Account master=account("master"),owner=account("owner");String id=register(master);
+        assertThrows(CrmException.class,()->service.allowSearch(owner,id));
+        assertThrows(CrmException.class,()->service.register(owner,Map.of("label","Busca","provider","grok","redirectUri",REDIRECT,"scopes","buscador:execute")));
+        String code=extract(service.consent(master,request(id)).get("redirect"));
+        var grant=service.token(exchange(id,code));String bearer="Bearer "+grant.get("access_token");
+        assertThrows(CrmException.class,()->service.resourceAccess(bearer,"buscador_status"));
+        service.allowSearch(master,id);
+        assertThrows(CrmException.class,()->service.resourceAccess(bearer,"buscador_status"));
+        var p=request(id);p.put("scope","status:read buscador:execute");
+        assertThrows(CrmException.class,()->service.preview(owner,p));
+        String newCode=extract(service.consent(master,p).get("redirect"));
+        String newBearer="Bearer "+service.token(exchange(id,newCode)).get("access_token");
+        assertNotNull(service.resourceAccess(newBearer,"buscador_status"));
+        assertThrows(CrmException.class,()->service.resourceAccess(newBearer,"buscador_executar",Map.of()));
+        // No paid provider call: test environment deliberately disables search.
+        assertThrows(CrmException.class,()->service.resourceAccess(newBearer,"buscador_executar",Map.of("confirmar_custo",true)));
+        service.revoke(master,id);
+        assertThrows(CrmException.class,()->service.resourceAccess(newBearer,"buscador_status"));
+    }
 }

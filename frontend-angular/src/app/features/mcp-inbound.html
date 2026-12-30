@@ -17,6 +17,7 @@
         <label class="mcp-permission"><input type="checkbox" formControlName="crmWrite"/> CRM: criar e atualizar registros operacionais</label>
         <label class="mcp-permission"><input type="checkbox" formControlName="waRead"/> WhatsApp: consultar conversas e histórico</label>
         <label class="mcp-permission"><input type="checkbox" formControlName="waWrite"/> WhatsApp: responder novos clientes e encaminhar atendimento</label>
+        @if(s.canUseSearch){<label class="mcp-permission"><input type="checkbox" formControlName="search"/> Buscador Google Maps/Apify (exclusivo master; busca paga, requer confirmação)</label><small class="muted">Acesso operacional completo não seleciona o Buscador automaticamente.</small>}
         @if(form.controls.waRead.value||form.controls.waWrite.value){<p class="notice">O assistente externo poderá receber mensagens e dados pertinentes aos atendimentos consultados. A resposta não pode duplicar a Dot, enviar marketing ou negociar fechamento e orçamento.</p>}
       </div>
       <div class="actions span-two"><button class="primary" type="submit" [disabled]="!s.enabled||busy()||form.invalid">Cadastrar conexão</button><button class="secondary" type="button" (click)="load()" [disabled]="busy()">Atualizar</button></div>
@@ -24,6 +25,7 @@
     <div class="separator"></div><h3>Conexões cadastradas</h3>
     @for(c of s.clients;track c.id){
       <div class="integration-card mcp-row"><span class="feature-icon"><crm-icon name="spark"/></span><div><strong>{{c.label}} · {{c.provider}}</strong><p>{{c.active?(c.lastAuthorizedAt?'Autorizado anteriormente':'Aguardando consentimento'):'Revogado'}}</p><p class="mcp-meta">Client ID: {{c.id}}</p><p class="mcp-meta">Permissões: {{c.scopes}}</p>@if(c.lastAuthorizedAt){<p class="mcp-meta">Última autorização: {{c.lastAuthorizedAt*1000|date:'dd/MM/yyyy HH:mm'}}</p>}</div>
+      @if(c.active&&s.canUseSearch&&!c.scopes.includes('buscador:execute')){@if(confirmSearch()===c.id){<div class="actions"><button type="button" class="primary" [disabled]="busy()" (click)="allowSearch(c.id)">Confirmar permissão do Buscador</button><button type="button" class="secondary" (click)="confirmSearch.set('')">Cancelar</button></div>}@else{<button type="button" class="secondary" (click)="confirmSearch.set(c.id)">Habilitar Buscador</button>}}
       @if(c.active){@if(confirming()===c.id){<div class="actions"><button type="button" class="danger" [disabled]="busy()" (click)="revoke(c.id)">Confirmar revogação</button><button type="button" class="secondary" (click)="confirming.set('')">Cancelar</button></div>}@else{<button type="button" class="secondary" (click)="confirming.set(c.id)">Revogar acesso</button>}}
       </div>
     }@empty{<p class="muted">Nenhum assistente cadastrado.</p>}

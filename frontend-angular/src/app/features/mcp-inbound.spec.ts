@@ -27,4 +27,21 @@ describe('Integrações MCP de entrada',()=>{
     expect(root.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
     expect(api.post).not.toHaveBeenCalled();f.destroy();
   });
+  it('exibe opção de Buscador somente ao master e preserva o Client ID',async()=>{
+    const id='12345678-1234-1234-1234-123456789abc';
+    const api={get:vi.fn(async()=>({enabled:true,canUseSearch:true,endpoint:'https://mcp.example.invalid/mcp',clients:[{id,label:'Grok',provider:'grok',redirectUri:'https://grok.com/connectors-oauth-exchange-code/',scopes:'status:read',active:true,createdAt:1,lastAuthorizedAt:1}]})),post:vi.fn(async()=>null)};
+    await TestBed.configureTestingModule({imports:[McpInboundPage],providers:[{provide:Api,useValue:api}]}).compileComponents();
+    const f=TestBed.createComponent(McpInboundPage);f.detectChanges();await f.whenStable();f.detectChanges();
+    const root:HTMLElement=f.nativeElement;
+    const search=root.querySelector<HTMLInputElement>('input[formControlName=search]')!;
+    expect(search.checked).toBe(false);
+    const all=[...root.querySelectorAll('button')].find(b=>b.textContent?.includes('Acesso operacional completo'))!;
+    all.click();f.detectChanges();expect(search.checked).toBe(false);
+    [...root.querySelectorAll('button')].find(b=>b.textContent?.includes('Habilitar Buscador'))!.click();f.detectChanges();
+    expect(api.post).not.toHaveBeenCalled();
+    [...root.querySelectorAll('button')].find(b=>b.textContent?.includes('Confirmar permissão do Buscador'))!.click();
+    await f.whenStable();f.detectChanges();
+    expect(api.post).toHaveBeenCalledWith('/api/mcp/clients/'+id+'/search-permission',{});
+    f.destroy();
+  });
 });

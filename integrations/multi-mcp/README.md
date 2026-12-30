@@ -111,3 +111,8 @@ O proprietário pode escolher **Acesso operacional completo** na tela de registr
 - O servidor não executa atendimentos sozinho: cada chamada parte do cliente MCP. Não foi conectado a uma IA externa durante os testes.
 
 As novas migrações V9 e V10 preservam o horário original de autorização e registram tentativas de resposta sem conteúdo de mensagem. Revogação cancela novos acessos. As chaves individuais/escopos do transporte legado e o módulo privado Dot não são expandidos. Os quatro novos escopos funcionam apenas no transporte OAuth.
+
+### Buscador (somente master)
+O escopo OAuth adicional `buscador:execute` permite três ferramentas: `status_buscador`, `buscar_empresas` e `resultado_buscador`. Não integra o transporte legado nem o perfil owner de outras empresas. Habilitar a permissão na conexão existente conserva o Client ID, mas não amplia tokens anteriores; o master deve reconectar e consentir novamente. O acesso operacional completo padrão não inclui este escopo.
+
+`buscar_empresas` reutiliza o SearchService já existente (Google Maps/Apify, importação deduplicada para a empresa). Exige consentimento específico do proprietário para critérios e custo, chave UUID, limite de até 80 resultados e flag de busca paga já habilitada no CRM/worker. Não inclui credenciais nem inicia atendimento a leads. A migração V11 reserva a chave antes de iniciar uma busca paga e permite consultar seu resumo, inclusive se a conexão cair; não repita a operação em caso de resultado incerto. Testes usam dados fictícios, sem chamar o provedor.

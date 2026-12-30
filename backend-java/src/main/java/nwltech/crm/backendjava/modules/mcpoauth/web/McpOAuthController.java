@@ -17,6 +17,7 @@ public class McpOAuthController {
     public McpOAuthController(RequestIdentity auth,McpOAuthService oauth){this.auth=auth;this.oauth=oauth;}
     @GetMapping("/clients") Object list(HttpServletRequest req){return oauth.list(auth.require(req));}
     @PostMapping("/clients") Object register(HttpServletRequest req,@RequestBody Map<String,String> fields){return oauth.register(auth.require(req),fields);}
+    @PostMapping("/clients/{id}/search-permission") ResponseEntity<Void> allowSearch(HttpServletRequest req,@PathVariable String id){oauth.allowSearch(auth.require(req),id);return ResponseEntity.noContent().build();}
     @DeleteMapping("/clients/{id}") ResponseEntity<Void> revoke(HttpServletRequest req,@PathVariable String id){oauth.revoke(auth.require(req),id);return ResponseEntity.noContent().build();}
     @PostMapping("/consent/preview") Object preview(HttpServletRequest req,@RequestBody Map<String,String> fields){return oauth.preview(auth.require(req),fields);}
     @PostMapping("/consent") Object consent(HttpServletRequest req,@RequestBody Map<String,String> fields){return oauth.consent(auth.require(req),fields);}

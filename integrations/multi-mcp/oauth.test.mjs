@@ -79,3 +79,19 @@ test('single-resource compatibility never accepts another audience',async()=>{
   p.set('resource','https://wrong.example.invalid/mcp');
   r=await worker.fetch(new Request(base+'/authorize?'+p),env);assert.equal(r.status,400);
 });
+
+test('search only appears with the new scope; status has no external effect and search needs explicit typed arguments',async()=>{
+  const original=globalThis.fetch,calls=[];
+  let scopes=['status:read'];
+  globalThis.fetch=async(url,opts)=>{let data=JSON.parse(opts.body);calls.push(data);return Response.json(data.operation==='session'?{scopes}:{habilitado:false});};
+  try{
+    const call=(method,params={})=>worker.fetch(new Request(base+'/mcp',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:4,method,params})}),env);
+    assert.deepEqual((await (await call('tools/list')).json()).result.tools.map(t=>t.name),['status_crm']);
+    scopes=['status:read','buscador:execute'];
+    const tools=(await (await call('tools/list')).json()).result.tools;
+    assert.equal(tools.length,4);assert.ok(tools.find(t=>t.name==='buscar_empresas').annotations.openWorldHint);
+    assert.ok((await (await call('tools/call',{name:'buscar_empresas',arguments:{nicho:'restaurantes',max_resultados:5}})).json()).error);
+    assert.equal((await (await call('tools/call',{name:'status_buscador'})).json()).result.isError,false);
+    assert.equal(calls.filter(c=>c.operation==='buscador_executar').length,0);
+  }finally{globalThis.fetch=original;}
+});

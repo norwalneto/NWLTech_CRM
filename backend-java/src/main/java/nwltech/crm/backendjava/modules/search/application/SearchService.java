@@ -14,6 +14,7 @@ import nwltech.crm.backendjava.shared.domain.DomainValidationException;
 public class SearchService{
     private final LeadService leads;private final SearchProvider provider;private final boolean enabled;
     public SearchService(LeadService leads,SearchProvider provider,@Value("${crm.search.enabled:false}")boolean enabled){this.leads=leads;this.provider=provider;this.enabled=enabled;}
+    public boolean enabled(){return enabled;}
     public Map<String,Object> execute(Account account,SearchCriteria criteria){
         if(!account.master())throw CrmException.forbidden();
         if(!enabled)throw new CrmException(HttpStatus.CONFLICT,"Buscador pago desabilitado no perfil local.");

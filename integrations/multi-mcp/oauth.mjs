@@ -1,7 +1,7 @@
 // The CRM owns clients, tenant-bound grants, consent and tokens. This edge is only an OAuth/MCP transport.
 const NO_STORE={'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const JSON_HEADERS={...NO_STORE,'Content-Type':'application/json'};
-export const OAUTH_SCOPES=['status:read','profile:read','crm:read','crm:write','whatsapp:read','whatsapp:write'];
+export const OAUTH_SCOPES=['status:read','profile:read','crm:read','crm:write','whatsapp:read','whatsapp:write','buscador:execute'];
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:JSON_HEADERS});
 export const oauthOn=env=>env.NWL_MCP_OAUTH_ENABLED==='true';
 function secureOrigin(value){
@@ -60,7 +60,7 @@ export async function oauthRoutes(req,env){
 }
 export async function oauthResource(env,token,operation,args={}){
   if(!/^[A-Za-z0-9_-]{43}$/.test(token??''))return null;
-  const response=await fetch(backend(env)+'/api/mcp/oauth/resource',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({operation,...(Object.keys(args).length?{arguments:args}:{})}),redirect:'error',signal:AbortSignal.timeout(15000)});
+  const response=await fetch(backend(env)+'/api/mcp/oauth/resource',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({operation,...(Object.keys(args).length?{arguments:args}:{})}),redirect:'error',signal:AbortSignal.timeout(operation==='buscador_executar'?195000:15000)});
   if(!response.ok){
     if(operation==='session')return null;
     if([400,403,404,409].includes(response.status)){
